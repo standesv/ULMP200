@@ -427,7 +427,7 @@ const PLACES=[
 //  THREE.JS : scene, rendu
 // ===================================================================
 const canvas = document.getElementById('scene');
-const renderer = new THREE.WebGLRenderer({ canvas, antialias:true, powerPreference:'high-performance' });
+const renderer = new THREE.WebGLRenderer({ canvas, antialias:true, powerPreference:'high-performance', logarithmicDepthBuffer:true });
 renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
 renderer.shadowMap.enabled = false;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;   // rendu cinema : hautes lumieres douces, couleurs riches
@@ -437,7 +437,7 @@ const scene = new THREE.Scene();
 scene.background = new THREE.Color(0x8fb6e6);
 scene.fog = new THREE.Fog(0xcdddf0, 2600, 16000);     // brume d'horizon plus claire, portee etendue
 
-const camera = new THREE.PerspectiveCamera(62, 1, 0.3, 30000);
+const camera = new THREE.PerspectiveCamera(62, 1, 0.3, 20000);
 
 // lumieres
 const hemi = new THREE.HemisphereLight(0xcfe3ff, 0x5a6b4a, 0.95);
@@ -547,10 +547,10 @@ const terrain = new THREE.Group(); scene.add(terrain);
   const perp = new THREE.Vector3(-dir.z,0,dir.x);
   // piste asphalte
   const rw = new THREE.Mesh(new THREE.PlaneGeometry(RUNWAY.width, RUNWAY.len),
-    new THREE.MeshLambertMaterial({ color:0x3a3d42 }));
+    new THREE.MeshLambertMaterial({ color:0x3a3d42, polygonOffset:true, polygonOffsetFactor:-1, polygonOffsetUnits:-1 }));
   rw.rotation.x=-Math.PI/2; rw.rotation.z=THREE.MathUtils.degToRad(-hd); rw.position.y=0.05; terrain.add(rw);
-  // marquage : axe + seuils
-  const paint = new THREE.MeshBasicMaterial({ color:0xf2f2f2 });
+  // marquage : axe + seuils (polygonOffset : toujours au-dessus de l'asphalte, anti-scintillement)
+  const paint = new THREE.MeshBasicMaterial({ color:0xf2f2f2, polygonOffset:true, polygonOffsetFactor:-3, polygonOffsetUnits:-3 });
   for(let s=-RUNWAY.len/2+20; s<RUNWAY.len/2-20; s+=30){
     const d=new THREE.Mesh(new THREE.PlaneGeometry(0.8,12), paint);
     d.rotation.x=-Math.PI/2; d.rotation.z=THREE.MathUtils.degToRad(-hd);
@@ -565,11 +565,11 @@ const terrain = new THREE.Group(); scene.add(terrain);
     }
   });
   // taxiway + apron
-  const tw=new THREE.Mesh(new THREE.PlaneGeometry(10,120), new THREE.MeshLambertMaterial({color:0x44474d}));
+  const tw=new THREE.Mesh(new THREE.PlaneGeometry(10,120), new THREE.MeshLambertMaterial({color:0x44474d, polygonOffset:true, polygonOffsetFactor:-1, polygonOffsetUnits:-1}));
   tw.rotation.x=-Math.PI/2; tw.rotation.z=THREE.MathUtils.degToRad(-hd);
   const twp=dir.clone().multiplyScalar(-RUNWAY.len/2+120).add(perp.clone().multiplyScalar(60));
   tw.position.set(twp.x,0.04,twp.z); tw.rotation.z=THREE.MathUtils.degToRad(-hd); terrain.add(tw);
-  const ap=new THREE.Mesh(new THREE.PlaneGeometry(70,55), new THREE.MeshLambertMaterial({color:0x4a4d53}));
+  const ap=new THREE.Mesh(new THREE.PlaneGeometry(70,55), new THREE.MeshLambertMaterial({color:0x4a4d53, polygonOffset:true, polygonOffsetFactor:-1, polygonOffsetUnits:-1}));
   ap.rotation.x=-Math.PI/2; const app=dir.clone().multiplyScalar(-RUNWAY.len/2+170).add(perp.clone().multiplyScalar(95));
   ap.position.set(app.x,0.04,app.z); terrain.add(ap);
 
@@ -607,7 +607,7 @@ const terrain = new THREE.Group(); scene.add(terrain);
     x.fillStyle='#f2f2f2'; x.font='bold 150px sans-serif'; x.textAlign='center'; x.textBaseline='middle';
     x.fillText(txt,64,130); return new THREE.CanvasTexture(c); }
   function rwyNumber(txt,sgn){
-    const m=new THREE.Mesh(new THREE.PlaneGeometry(7,12), new THREE.MeshBasicMaterial({map:numTex(txt),transparent:true}));
+    const m=new THREE.Mesh(new THREE.PlaneGeometry(7,12), new THREE.MeshBasicMaterial({map:numTex(txt),transparent:true,polygonOffset:true,polygonOffsetFactor:-3,polygonOffsetUnits:-3}));
     m.rotation.x=-Math.PI/2; m.rotation.z=THREE.MathUtils.degToRad(-hd)+(sgn<0?Math.PI:0);
     const p=dir.clone().multiplyScalar(sgn*(RUNWAY.len/2-35)); m.position.set(p.x,0.09,p.z); terrain.add(m);
   }
@@ -615,7 +615,7 @@ const terrain = new THREE.Group(); scene.add(terrain);
 
   // marques d'aboutissement (aiming point) ~300 m de chaque seuil
   [-1,1].forEach(sgn=>{ [-1,1].forEach(side=>{
-    const aim=new THREE.Mesh(new THREE.PlaneGeometry(2.4,22), new THREE.MeshBasicMaterial({color:0xf2f2f2}));
+    const aim=new THREE.Mesh(new THREE.PlaneGeometry(2.4,22), new THREE.MeshBasicMaterial({color:0xf2f2f2,polygonOffset:true,polygonOffsetFactor:-3,polygonOffsetUnits:-3}));
     aim.rotation.x=-Math.PI/2; aim.rotation.z=THREE.MathUtils.degToRad(-hd);
     const p=dir.clone().multiplyScalar(sgn*(RUNWAY.len/2-300)).add(perp.clone().multiplyScalar(side*4));
     aim.position.set(p.x,0.08,p.z); terrain.add(aim); }); });
@@ -718,11 +718,11 @@ const terrain = new THREE.Group(); scene.add(terrain);
   const rivGeo=new THREE.TubeGeometry(curve, 60, 60, 8, false);
   const riv=new THREE.Mesh(rivGeo, new THREE.MeshLambertMaterial({color:0x3f6d93})); riv.scale.set(1,0.03,1); riv.position.y=0.3; scene.add(riv);
   // plan d'eau (etang) pres de Redon
-  const waterM=new THREE.MeshLambertMaterial({color:0x3a6a90});
+  const waterM=new THREE.MeshLambertMaterial({color:0x3a6a90, polygonOffset:true, polygonOffsetFactor:-2, polygonOffsetUnits:-2});
   const lake=new THREE.Mesh(new THREE.CircleGeometry(260,32), waterM); lake.rotation.x=-Math.PI/2; lake.position.set(-2100,0.12,1700); lake.scale.set(1.4,1,0.8); scene.add(lake);
   const lake2=new THREE.Mesh(new THREE.CircleGeometry(150,24), waterM); lake2.rotation.x=-Math.PI/2; lake2.position.set(3200,0.12,-3600); lake2.scale.set(1.3,1,0.9); scene.add(lake2);
   // routes : rubans sombres reliant le terrain aux villes
-  const roadM=new THREE.MeshLambertMaterial({color:0x44474d});
+  const roadM=new THREE.MeshLambertMaterial({color:0x44474d, polygonOffset:true, polygonOffsetFactor:-2, polygonOffsetUnits:-2});
   function road(x1,z1,x2,z2,wdt){ const dx=x2-x1,dz=z2-z1,len=Math.hypot(dx,dz);
     const r=new THREE.Mesh(new THREE.PlaneGeometry(wdt||8,len), roadM); r.rotation.x=-Math.PI/2; r.rotation.z=-Math.atan2(dx,dz);
     r.position.set((x1+x2)/2,0.09,(z1+z2)/2); scene.add(r); }
