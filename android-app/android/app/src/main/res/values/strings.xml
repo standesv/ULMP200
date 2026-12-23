@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">Simulateur P200</string>
+    <string name="title_activity_main">Simulateur P200</string>
+    <string name="package_name">bzh.dargio.p200sim</string>
+    <string name="custom_url_scheme">bzh.dargio.p200sim</string>
+</resources>

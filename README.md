@@ -38,3 +38,7 @@ Au manche, **vers le bas = cabrer** (convention manche).
 
 ---
 Projet personnel de Stanislas de Saint-Vaulry.
+
+## Version application / APK
+
+L'app est aussi installable et packageable en APK Android. Voir **BUILD_APK.md** : voie PWA (APK en ligne, sans outil) ou build natif via le projet `android-app/` (Capacitor).
