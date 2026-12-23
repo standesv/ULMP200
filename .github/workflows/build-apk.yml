@@ -3,10 +3,10 @@ name: Build APK
 on:
   push:
     branches: [ main ]
-  workflow_dispatch:   # bouton "Run workflow" dans l'onglet Actions
+  workflow_dispatch:
 
 permissions:
-  contents: write      # pour publier l'APK dans une release
+  contents: write
 
 jobs:
   build:
@@ -26,11 +26,13 @@ jobs:
           distribution: temurin
           java-version: 17
 
-      - name: Installer deps et synchroniser Capacitor
+      - name: npm install
         working-directory: android-app
-        run: |
-          npm install
-          npx cap sync android
+        run: npm install --no-audit --no-fund
+
+      - name: Capacitor sync
+        working-directory: android-app
+        run: node ./node_modules/@capacitor/cli/bin/capacitor sync android
 
       - name: Compiler l'APK (debug)
         working-directory: android-app/android
@@ -41,13 +43,13 @@ jobs:
       - name: Renommer l'APK
         run: cp android-app/android/app/build/outputs/apk/debug/app-debug.apk p200-sim.apk
 
-      - name: Publier l'APK comme artefact du build
+      - name: Publier l'APK comme artefact
         uses: actions/upload-artifact@v4
         with:
           name: p200-sim-apk
           path: p200-sim.apk
 
-      - name: Publier l'APK dans une release "latest"
+      - name: Publier l'APK dans une release
         uses: softprops/action-gh-release@v2
         with:
           tag_name: build-latest
