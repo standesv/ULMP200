@@ -117,6 +117,17 @@
   #tuto .cue{ font-size:12.5px; font-weight:700; margin-top:4px; }
   #tuto .cue.ok{ color:#7fe0a0; } #tuto .cue.hi{ color:#ff9a6a; } #tuto .cue.lo{ color:#6fd0ff; }
   body.mobile #tuto .chip,#tuto .tip,#tuto .cue{ font-size:12.5px; }
+  /* rappel PPTHV (300 ft decollage / finale) */
+  #ppthv{ position:absolute; top:38%; left:50%; transform:translateX(-50%); z-index:16; display:none;
+    width:min(520px,94vw); background:rgba(14,20,38,.97); border:1.5px solid #e6b45a; border-radius:12px;
+    padding:11px 14px; color:#eef3fb; box-shadow:0 14px 40px rgba(0,0,0,.6); }
+  #ppthv .ph{ display:flex; justify-content:space-between; align-items:center; margin-bottom:5px; }
+  #ppthv .ph b{ color:#ffd479; font-size:15px; }
+  #ppthv .px{ cursor:pointer; pointer-events:auto; background:rgba(40,54,86,.85); border-radius:7px; padding:3px 9px; font-size:12px; }
+  #ppthv .it{ font-size:13.5px; line-height:1.55; }
+  #ppthv .it b{ color:#8fe0ff; }
+  #ppthv .note{ margin-top:5px; font-size:12px; color:#cfe0ff; }
+  body.mobile #ppthv{ top:30%; font-size:14px; }
   /* carte GPS agrandie (plein ecran) */
   #gpsBig{ position:absolute; inset:0; z-index:18; display:none; background:rgba(5,8,16,.92); align-items:center; justify-content:center; }
   #gpsBigCanvas{ width:min(94vw,640px); height:min(80vh,580px); border-radius:14px; border:2px solid rgba(120,160,220,.5); background:#0a0c10; touch-action:none; }
@@ -343,6 +354,7 @@
 
   <div id="approach"></div>
   <div id="tuto"></div>
+  <div id="ppthv"></div>
   <div id="gpsBig"><canvas id="gpsBigCanvas"></canvas><div class="btn" id="gpsBigClose">Fermer la carte &#10005;</div></div>
 
   <div id="menu">
@@ -423,7 +435,7 @@ const AC = {
   oswald: 0.70,                 // trainee induite realiste (bon decollage/montee)
   powerMax: 59000,              // W (Rotax 912 ~80 ch)
   propEff: 0.58,
-  thrustStatic: 1550,           // N (cap a basse vitesse)
+  thrustStatic: 1650,           // N (poussee statique basse vitesse ; n'affecte ni la croisiere ni la montee, limitees par la puissance)
   rpmIdle: 1800, rpmMax: 5800, rpmRedline: 5800, rpmGreen:[1400,5500],
   // vitesses (km/h)
   Vne:240, Vno:165, Vfe:110, Vs1:70, Vs0:60, Vr:80,
@@ -1760,7 +1772,7 @@ function placardSpeeds(ctx,x,y,w,h){
   ctx.fillStyle='#e9e6dc'; rr(ctx,x,y,w,h,4); ctx.fill(); ctx.strokeStyle='#888'; ctx.lineWidth=1.5; ctx.stroke();
   ctx.fillStyle='#111'; ctx.textAlign='left'; ctx.font='bold 11px sans-serif'; ctx.fillText('P.MAX 450 KG',x+6,y+15);
   ctx.font='10px sans-serif';
-  const L=[['Vstall','62'],['Vr','92'],['Vmax eff','110'],['Vmax','200'],['Vne','225']];
+  const L=[['Vstall','62'],['Vr','80'],['Vmax eff','110'],['Vmax','200'],['Vne','225']];
   L.forEach((r,i)=>{ ctx.fillText(r[0],x+6,y+30+i*14); ctx.textAlign='right'; ctx.fillText(r[1]+' km/h',x+w-6,y+30+i*14); ctx.textAlign='left'; });
 }
 function toggle(ctx,x,y,on,label){
@@ -2019,6 +2031,51 @@ function updateTuto(){
   if(cueEl){ cueEl.textContent=cue; cueEl.className='cue '+cls; cueEl.style.display=cue?'':'none'; }
 }
 document.getElementById('miTuto').onclick=toggleTuto;
+
+// ===================================================================
+//  RAPPEL PPTHV (checklist F-JYCU) : 300 ft au decollage et en finale
+//  PPTHV = Phare, Pompe, Train, Helice, Volets
+// ===================================================================
+let ppthvTO=false, ppthvLDG=false, ppArmedTO=false, ppPrevGround=true, ppTimer=0;
+function hidePPTHV(){ const el=document.getElementById('ppthv'); if(el) el.style.display='none'; ppTimer=0; }
+function showPPTHV(kind){
+  const el=document.getElementById('ppthv'); if(!el) return;
+  let html;
+  if(kind==='takeoff'){
+    html='<div class="ph"><b>&#9650; 300 ft sol &mdash; PPTHV (apr&egrave;s d&eacute;collage)</b><span class="px" id="ppClose">OK &#10005;</span></div>'
+      +'<div class="it"><b>P</b>hare OFF &nbsp;&middot;&nbsp; <b>P</b>ompe OFF &nbsp;&middot;&nbsp; <b>T</b>rain s.o. &nbsp;&middot;&nbsp; <b>H</b>&eacute;lice s.o. &nbsp;&middot;&nbsp; <b>V</b>olets 0&deg;</div>'
+      +'<div class="note">Puis mont&eacute;e normale 130 km/h.</div>';
+  } else {
+    html='<div class="ph"><b>&#9660; Finale, 300 ft sol &mdash; PPTHV (atterrissage)</b><span class="px" id="ppClose">OK &#10005;</span></div>'
+      +'<div class="it"><b>P</b>hare ON &nbsp;&middot;&nbsp; <b>P</b>ompe ON &nbsp;&middot;&nbsp; <b>T</b>rain s.o. &nbsp;&middot;&nbsp; <b>H</b>&eacute;lice s.o. &nbsp;&middot;&nbsp; <b>V</b>olets &agrave; la demande</div>'
+      +'<div class="note">&Agrave; 300 ft : avion stabilis&eacute; (axe, plan, vitesse), sinon remise de gaz.</div>';
+  }
+  el.innerHTML=html; el.style.display='block';
+  const c=document.getElementById('ppClose'); if(c) c.onclick=hidePPTHV;
+  ppTimer=performance.now()+12000;
+}
+function onFinalApproach(){
+  const P=window.__papi; if(!P) return false;
+  const dx=P.x-state.pos.x, dz=P.z-state.pos.z, d=Math.hypot(dx,dz);
+  if(d>3500) return false;
+  if((state.vel.x*dx+state.vel.z*dz)<=0) return false;   // doit se rapprocher du seuil
+  const dir=headingToDir(RUNWAY.heading);
+  const ph=new THREE.Vector3(state.pos.x,0,state.pos.z); const along=ph.dot(dir);
+  const lateral=ph.clone().sub(dir.clone().multiplyScalar(along)).length();
+  return lateral<160 && along < -RUNWAY.len/2+120;        // dans l'axe, avant/au seuil 04
+}
+function updatePPTHV(){
+  if(ppTimer && performance.now()>ppTimer) hidePPTHV();
+  const aglFt=(state.pos.y-AC.gearHeight)*M2FT;
+  if(state.onGround){ ppthvTO=false; ppArmedTO=false; ppPrevGround=true; return; }
+  if(ppPrevGround){ ppArmedTO=true; }   // transition sol -> air = vient de decoller
+  ppPrevGround=false;
+  // decollage : montee a travers 300 ft
+  if(ppArmedTO && !ppthvTO && aglFt>=300 && state.vs>-50 && !onFinalApproach()){ showPPTHV('takeoff'); ppthvTO=true; ppArmedTO=false; }
+  // atterrissage : en finale, en descente a travers ~300 ft (rearme au-dessus de 600 ft)
+  if(aglFt>600) ppthvLDG=false;
+  if(!ppthvLDG && aglFt<360 && aglFt>150 && state.vs<0 && onFinalApproach()){ showPPTHV('landing'); ppthvLDG=true; }
+}
 let turbT=0;
 function stepPhysics(dt){
   if(state.paused||state.crashed) return;
@@ -2145,7 +2202,7 @@ function stepPhysics(dt){
     // le nez reste sur le train tant que Vr n'est pas atteinte : l'autorite a cabrer
     // croit avec la vitesse (nulle sous ~58 km/h, pleine vers Vr 80). Pas de cabre premature.
     const rotAuth = THREE.MathUtils.clamp((V - 16)/((AC.Vr/MS2KMH) - 16), 0, 1);
-    const tgtGround = Math.max(0,kPitch)*0.22*rotAuth;   // assiette visee au sol (0 = pose sur le train)
+    const tgtGround = Math.max(0,kPitch)*0.27*rotAuth;   // assiette visee au sol (jusqu'a ~15.5 deg : decolle bien a Vr 80 en tirant)
     pitchRate = THREE.MathUtils.clamp((tgtGround - pitch)*3.2, -1.3, (aoaMax-pitch)*2.6);
     // roulette de nez + girouette (vent de travers : le nez part dans le vent, a corriger au palonnier)
     yawRate   = kYaw*0.7 - (state.sys.rudderAuto?0:beta*0.55);
@@ -2309,7 +2366,7 @@ function loop(now){
   if(cockpit) drawPanel3D();
   renderer.render(scene,camera);
   if(gpsBigOpen) drawGpsBig();
-  updatePapi(); updateApproach(); updateTuto();
+  updatePapi(); updateApproach(); updateTuto(); updatePPTHV();
   updateHUD();
   if(!cockpit) drawGauges();
   updateAudio();
