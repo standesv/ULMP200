@@ -43,7 +43,23 @@
     user-select:none; backdrop-filter:blur(3px); }
   .btn:active{ background:rgba(60,90,150,.9); }
 
-  #topright{ position:absolute; top:8px; right:10px; display:flex; flex-wrap:wrap; justify-content:flex-end; gap:6px; max-width:62%; z-index:6; }
+  #topright{ position:absolute; top:8px; right:10px; display:flex; flex-wrap:wrap; justify-content:flex-end; gap:6px; max-width:50%; z-index:9; }
+  /* menu deroulant en jeu (regroupe checklist, son, pannes, etc.) */
+  #gmenu{ display:none; position:absolute; top:46px; right:0; z-index:12; min-width:208px;
+    background:rgba(12,18,34,.97); border:1px solid rgba(120,160,220,.4); border-radius:12px;
+    padding:6px; box-shadow:0 14px 40px rgba(0,0,0,.6); backdrop-filter:blur(6px); }
+  #gmenu.open{ display:block; }
+  #gmenu .gmi{ pointer-events:auto; padding:10px 12px; border-radius:8px; font-size:13.5px; font-weight:600;
+    color:#dce9ff; cursor:pointer; white-space:nowrap; user-select:none; }
+  #gmenu .gmi:active,#gmenu .gmi:hover{ background:rgba(60,90,150,.55); }
+  #gmenu .gmi.on{ color:#8fe0a8; }
+  #gmenu .gmsep{ height:1px; background:rgba(120,150,200,.25); margin:5px 8px; }
+  body.mobile #gmenu .gmi{ font-size:15px; padding:12px 14px; }
+  body.tilton #joy{ opacity:.3; }
+  #tilthint{ position:absolute; left:50%; bottom:92px; transform:translateX(-50%); z-index:6; display:none;
+    background:rgba(16,24,44,.7); border:1px solid rgba(140,180,240,.4); border-radius:8px; padding:4px 10px;
+    font-size:11px; color:#bcd0ef; pointer-events:none; white-space:nowrap; }
+  body.tilton #tilthint{ display:block; }
 
   /* mobile controls */
   #mc{ position:absolute; inset:0; z-index:5; pointer-events:none; display:none; }
@@ -191,26 +207,32 @@
   <canvas id="scene"></canvas>
 
   <div id="hud">
-    <div class="hudbox"><span id="callsign">F-JYCU</span>&nbsp;<span id="apt">LFER</span></div>
     <div class="hudbox">IAS <b><span id="hIas">0</span></b></div>
     <div class="hudbox">ALT <b><span id="hAlt">0</span></b></div>
     <div class="hudbox">Vz <b><span id="hVs">0</span></b></div>
+    <div class="hudbox">RPM <b><span id="hRpm">0</span></b></div>
     <span id="hHdg" style="display:none">0</span>
     <span id="hWind" style="display:none">0</span>
-    <span id="hRpm" style="display:none">0</span>
+    <span id="callsign" style="display:none">F-JYCU</span>
+    <span id="apt" style="display:none">LFER</span>
     <div class="hudbox" id="warnBox" style="display:none">&#9888; <span id="warn"></span></div>
   </div>
 
   <div id="topright">
     <div class="btn" id="bView">Vue</div>
     <div class="btn" id="bCockpit">Cockpit</div>
-    <div class="btn" id="bChk">Checklist</div>
-    <div class="btn" id="bPre">Préaff.</div>
-    <div class="btn" id="bFail">Pannes</div>
-    <div class="btn" id="bSound">Son ON</div>
-    <div class="btn" id="bFull">&#9974;</div>
-    <div class="btn" id="bReset">Reset</div>
-    <div class="btn" id="bMenu">Menu</div>
+    <div class="btn" id="bFull" title="Plein écran">&#9974;</div>
+    <div class="btn" id="bMenu">&#9776; Menu</div>
+    <div id="gmenu">
+      <div class="gmi" id="miChk">&#9745; Checklist</div>
+      <div class="gmi" id="miPre">&#9660; Préaffichage</div>
+      <div class="gmi" id="miFail">&#9888; Pannes</div>
+      <div class="gmi" id="miSound">&#128263; Son : <span id="miSoundV">coupé</span></div>
+      <div class="gmi" id="miTilt">&#128241; Inclinaison : <span id="miTiltV">off</span></div>
+      <div class="gmi" id="miReset">&#8635; Reset position</div>
+      <div class="gmsep"></div>
+      <div class="gmi" id="miHome">&#9873; Écran d'accueil</div>
+    </div>
   </div>
 
   <div id="cl"></div>
@@ -289,6 +311,7 @@
       <div class="btn" id="bRud">Palonniers : <span id="rudInfo">Auto</span></div>
     </div>
     <div id="rudder"><div id="rudknob"></div><span class="rudlab">PALONNIERS</span></div>
+    <div id="tilthint">&#128241; Inclinaison active &middot; tapez le manche pour recalibrer</div>
   </div>
 
   <div id="approach"></div>
@@ -346,7 +369,7 @@
 </div>
 
 <script type="importmap">
-{ "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js" } }
+{ "imports": { "three": "./three.module.js" } }
 </script>
 <script type="module">
 import * as THREE from 'three';
@@ -743,6 +766,7 @@ scene.add(aircraft);
   // ===== verriere bulle teintee (teardrop) + cadre pare-brise =====
   const canopy=new THREE.Mesh(new THREE.SphereGeometry(0.45,22,16,0,Math.PI*2,0,Math.PI*0.60), glass);
   canopy.scale.set(0.92,0.92,1.95); canopy.position.set(0,0.33,-0.12); aircraft.add(canopy);
+  window.__extHide.push(canopy);   // cacher la bulle teintee en vue cockpit (sinon demi-cercle sombre sur la planche)
   const wsFrame=new THREE.Mesh(new THREE.TorusGeometry(0.40,0.02,8,22,Math.PI), white);
   wsFrame.position.set(0,0.30,-0.70); wsFrame.rotation.z=Math.PI; wsFrame.rotation.x=-1.15; aircraft.add(wsFrame);
 
@@ -815,7 +839,7 @@ scene.add(aircraft);
   const prop=new THREE.Group();
   [0,1].forEach(i=>{ const bl=new THREE.Mesh(new THREE.BoxGeometry(0.09,1.72,0.04), dark); bl.rotation.z=i*Math.PI; prop.add(bl); });
   prop.position.z=-2.58; aircraft.add(prop);
-  const propDisc=new THREE.Mesh(new THREE.CircleGeometry(0.86,24), new THREE.MeshBasicMaterial({color:0x888888,transparent:true,opacity:0.0,side:THREE.DoubleSide}));
+  const propDisc=new THREE.Mesh(new THREE.CircleGeometry(0.82,24), new THREE.MeshBasicMaterial({color:0xc2c8d0,transparent:true,opacity:0.0,side:THREE.DoubleSide}));
   propDisc.position.z=-2.62; aircraft.add(propDisc);
   window.__prop=prop; window.__propDisc=propDisc;
 
@@ -829,6 +853,8 @@ scene.add(aircraft);
   tube(-0.46,0.62,-0.86, -0.40,0.86,-0.42, 0.018);
   tube( 0.46,0.62,-0.86,  0.40,0.86,-0.42, 0.018);
   tube(-0.40,0.86,-0.42, 0.40,0.86,-0.42, 0.02);   // arceau
+  // bulle sans cadre : on masque les montants en vue cockpit (ils restent sur les vues exterieures)
+  window.__ckFrame.forEach(m=>window.__extHide.push(m));
   // verriere laterale teintee (haut des cotes, degage devant et au niveau planche)
   const glassM=new THREE.MeshLambertMaterial({color:0x9fb4c6,transparent:true,opacity:0.14,side:THREE.DoubleSide,depthWrite:false});
   [-1,1].forEach(s=>{
@@ -926,18 +952,40 @@ addEventListener('keydown',e=>{ keys[e.code]=true;
 addEventListener('keyup',e=>{ keys[e.code]=false; });
 
 let tiltEnabled=false, tiltBase=null;
+const TILT_PITCH=20, TILT_ROLL=26;   // sensibilite (degres pour pleine commande)
+function screenAngle(){
+  if(screen.orientation && typeof screen.orientation.angle==='number') return screen.orientation.angle;
+  if(typeof window.orientation==='number') return ((window.orientation%360)+360)%360;
+  return 0;
+}
 addEventListener('deviceorientation',e=>{
   if(!tiltEnabled || e.beta==null) return;
-  if(!tiltBase) tiltBase={beta:e.beta,gamma:e.gamma};
-  input.pitch = THREE.MathUtils.clamp((e.beta - tiltBase.beta)/22,-1,1);  // incliner vers soi = cabrer
-  input.roll  = THREE.MathUtils.clamp((e.gamma - tiltBase.gamma)/30,-1,1);
+  const ang=screenAngle();
+  let pr, rr;   // axes du telephone remappes selon l'orientation ecran
+  if(ang===90){        pr=-e.gamma; rr=-e.beta; }   // paysage (prise a droite)
+  else if(ang===270){  pr= e.gamma; rr= e.beta; }   // paysage (prise a gauche)
+  else if(ang===180){  pr= e.beta;  rr=-e.gamma; }  // portrait inverse
+  else {               pr=-e.beta;  rr= e.gamma; }  // portrait
+  if(!tiltBase) tiltBase={p:pr,r:rr};               // calibrage sur la position tenue a l'activation
+  input.pitch = THREE.MathUtils.clamp((pr - tiltBase.p)/TILT_PITCH,-1,1);   // incliner vers soi = cabrer
+  input.roll  = THREE.MathUtils.clamp((rr - tiltBase.r)/TILT_ROLL,-1,1);
 });
+function setTilt(on){
+  tiltEnabled=on; tiltBase=null; input.roll=0; input.pitch=0;
+  document.body.classList.toggle('tilton', on);
+  const v=document.getElementById('miTiltV'); if(v) v.textContent=on?'on':'off';
+  const mi=document.getElementById('miTilt'); if(mi) mi.classList.toggle('on',on);
+  const ck=document.getElementById('chkTilt'); if(ck) ck.checked=on;
+  if(on && typeof DeviceOrientationEvent!=='undefined' && typeof DeviceOrientationEvent.requestPermission==='function'){
+    DeviceOrientationEvent.requestPermission().then(s=>{ if(s!=='granted'){ setTilt(false); if(window.banner) banner('Inclinaison refusee par le telephone'); } }).catch(()=>{});
+  }
+}
 
 // joystick tactile
 (function joystick(){
   const joy=document.getElementById('joy'), knob=document.getElementById('joyk');
   let id=null, cx=0, cy=0, R=65;
-  function start(x,y,pid){ id=pid; const r=joy.getBoundingClientRect(); cx=r.left+r.width/2; cy=r.top+r.height/2; move(x,y); }
+  function start(x,y,pid){ if(tiltEnabled){ tiltBase=null; return; } id=pid; const r=joy.getBoundingClientRect(); cx=r.left+r.width/2; cy=r.top+r.height/2; move(x,y); }
   function move(x,y){ let dx=x-cx, dy=y-cy; const d=Math.hypot(dx,dy); if(d>R){ dx*=R/d; dy*=R/d; }
     knob.style.transform=`translate(${dx}px,${dy}px)`;
     if(!tiltEnabled){ input.roll=THREE.MathUtils.clamp(dx/R,-1,1); input.pitch=THREE.MathUtils.clamp(dy/R,-1,1); } }  // vers le bas = cabrer (comme un manche)
@@ -1014,7 +1062,7 @@ function setFlaps(n){ state.flaps=THREE.MathUtils.clamp(n,0,2); }
 let viewMode=0; // 0 cockpit, 1 chase, 2 tour externe
 function toggleView(){ viewMode=(viewMode+1)%3; if(viewMode!==0){ state.headYaw=0; state.headPitch=0; } }
 document.getElementById('bView').onclick=toggleView;
-document.getElementById('bReset').onclick=()=>resetFlight(false);
+document.getElementById('miReset').onclick=()=>{ resetFlight(false); closeGMenu(); };
 
 // ---- Vue cockpit : MAINTENIR + GLISSER = regarder (toutes directions) ; CLIC SIMPLE = actionner ----
 const raycaster=new THREE.Raycaster(), ptrV=new THREE.Vector2();
@@ -1179,9 +1227,9 @@ let clOpen=false;
 function toggleChecklist(){ clOpen=!clOpen;
   ['cockpit','failpanel'].forEach(p=>document.getElementById(p).style.display='none');
   document.getElementById('cl').style.display=clOpen?'block':'none'; if(clOpen) updateChecklist(); }
-document.getElementById('bChk').onclick=toggleChecklist;
-(function preaff(){ const pa=document.getElementById('pa'), bp=document.getElementById('bPre'), pc=document.getElementById('paClose');
-  const tog=()=>{ pa.style.display = pa.style.display==='block'?'none':'block'; };
+document.getElementById('miChk').onclick=()=>{ toggleChecklist(); closeGMenu(); };
+(function preaff(){ const pa=document.getElementById('pa'), bp=document.getElementById('miPre'), pc=document.getElementById('paClose');
+  const tog=()=>{ pa.style.display = pa.style.display==='block'?'none':'block'; closeGMenu(); };
   if(bp) bp.onclick=tog; if(pc) pc.onclick=()=>pa.style.display='none'; })();
 
 // ===================================================================
@@ -1215,7 +1263,7 @@ function togglePanel(id){ const e=document.getElementById(id); const open=e.styl
   clOpen=false;
   e.style.display=open?'none':'block'; if(id==='cockpit'&&!open) syncPanels(); }
 document.getElementById('bCockpit').onclick=()=>togglePanel('cockpit');
-document.getElementById('bFail').onclick=()=>togglePanel('failpanel');
+document.getElementById('miFail').onclick=()=>{ togglePanel('failpanel'); closeGMenu(); };
 
 function startEval(kind){ state.ev={tracking:!!kind,kind:kind,t0:performance.now(),speedErr:0,samples:0,best:1e9,done:false}; }
 function failName(t){ return ({engine_takeoff:'PANNE MOTEUR AU DECOLLAGE',engine_flight:'PANNE MOTEUR EN VOL',partial:'PERTE PARTIELLE DE PUISSANCE',oil:'PRESSION HUILE',electrical:'PANNE ELECTRIQUE'})[t]||''; }
@@ -1967,7 +2015,7 @@ function stepPhysics(dt){
 // ===================================================================
 //  AUDIO (moteur / vent / alarme)
 // ===================================================================
-let audio=null, audioOn=true;
+let audio=null, audioOn=false;
 function initAudio(){
   if(audio) return;
   try{
@@ -2017,7 +2065,8 @@ function updateAudio(){
   a.master.gain.value += ((audioOn?0.55:0)-a.master.gain.value)*0.1;
 }
 function toggleSound(){ audioOn=!audioOn; initAudio(); if(audio&&audio.ctx.state==='suspended') audio.ctx.resume();
-  const b=document.getElementById('bSound'); if(b) b.textContent=audioOn?'Son ON':'Son OFF'; }
+  const v=document.getElementById('miSoundV'); if(v) v.textContent=audioOn?'activé':'coupé';
+  const mi=document.getElementById('miSound'); if(mi) mi.classList.toggle('on',audioOn); }
 
 // ===================================================================
 //  BOUCLE PRINCIPALE
@@ -2065,7 +2114,7 @@ function loop(now){
   aircraft.quaternion.copy(state.quat);
   // helice
   if(window.__prop){ window.__prop.rotation.z=state.propSpin;
-    const fast=state.rpm>1500; window.__propDisc.material.opacity=fast?0.25:0.0; window.__prop.visible=!fast; }
+    const fast=state.rpm>1500; window.__propDisc.material.opacity=fast?0.10:0.0; window.__prop.visible=!fast; }
   // manche a air selon vent
   if(window.__windsock){ const wk=state.windKmh/25; window.__windsock.rotation.x=0.2+wk*0.9; }
   // commandes 3D animees
@@ -2127,18 +2176,16 @@ document.querySelectorAll('#segEng .btn').forEach(b=>b.onclick=()=>{
   document.querySelectorAll('#segEng .btn').forEach(x=>x.classList.remove('active')); b.classList.add('active');
   startCfg.eng=b.dataset.e; });
 
-document.getElementById('chkTilt').onchange=e=>{
-  tiltEnabled=e.target.checked; tiltBase=null;
-  if(tiltEnabled && typeof DeviceOrientationEvent!=='undefined' && DeviceOrientationEvent.requestPermission){
-    DeviceOrientationEvent.requestPermission().catch(()=>{});
-  }
-};
+document.getElementById('chkTilt').onchange=e=>setTilt(e.target.checked);
 
 const isMobile = /Mobi|Android|iPhone|iPad/i.test(navigator.userAgent) || (('ontouchstart' in window) && Math.min(innerWidth,innerHeight)<820);
 document.body.classList.toggle('mobile', isMobile);
 // plein ecran (surtout mobile)
+function goFullscreen(){ try{ const el=document.documentElement;
+  const fn=el.requestFullscreen||el.webkitRequestFullscreen||el.mozRequestFullScreen||el.msRequestFullscreen;
+  if(fn && !document.fullscreenElement && !document.webkitFullscreenElement) fn.call(el); }catch(e){} }
 (function(){ const b=document.getElementById('bFull'); if(!b) return;
-  b.onclick=()=>{ try{ if(!document.fullscreenElement){ const el=document.documentElement; (el.requestFullscreen||el.webkitRequestFullscreen).call(el); }
+  b.onclick=()=>{ try{ if(!document.fullscreenElement && !document.webkitFullscreenElement){ goFullscreen(); }
     else { (document.exitFullscreen||document.webkitExitFullscreen).call(document); } }catch(e){} }; })();
 // ---- GPS agrandi (plein ecran) : on tape le GPS pour l'ouvrir ----
 let gpsBigOpen=false, gpsBigCtx=null;
@@ -2160,8 +2207,9 @@ function applyWind(){
   const dir=headingToDir((RUNWAY.heading+180+32)%360);
   state.wind.copy(dir.multiplyScalar(startCfg.wind*KMH));
 }
-document.getElementById('bSound').onclick=toggleSound;
+document.getElementById('miSound').onclick=()=>toggleSound();
 document.getElementById('bStart').onclick=()=>{
+  goFullscreen();
   applyWind();
   const cold = (startCfg.start==='rwy' && startCfg.eng==='cold');
   resetFlight(startCfg.start==='air', cold);
@@ -2172,7 +2220,15 @@ document.getElementById('bStart').onclick=()=>{
   if(cold){ togglePanel('cockpit'); }
   menuOpen=false; last=performance.now();
 };
-document.getElementById('bMenu').onclick=()=>{ document.getElementById('menu').style.display='flex'; menuOpen=true; };
+// ---- menu deroulant en jeu ----
+function closeGMenu(){ const g=document.getElementById('gmenu'); if(g) g.classList.remove('open'); }
+(function(){ const g=document.getElementById('gmenu'), b=document.getElementById('bMenu');
+  b.onclick=(e)=>{ e.stopPropagation(); g.classList.toggle('open'); };
+  // fermer si on tape ailleurs
+  document.addEventListener('pointerdown',(e)=>{ if(g.classList.contains('open') && !g.contains(e.target) && e.target!==b) closeGMenu(); }, true);
+})();
+document.getElementById('miTilt').onclick=()=>{ setTilt(!tiltEnabled); };
+document.getElementById('miHome').onclick=()=>{ closeGMenu(); document.getElementById('menu').style.display='flex'; menuOpen=true; };
 
 resize();
 resetFlight(false);
