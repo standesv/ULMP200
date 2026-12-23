@@ -1,0 +1,2092 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no" />
+<title>Simulateur Pioneer 200 - F-JYCU - Redon</title>
+<style>
+  :root{ --navy:#1f3864; --blue:#2e5496; }
+  *{ box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
+  html,body{ margin:0; padding:0; height:100%; overflow:hidden; background:#0b1020;
+    font-family:-apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif; color:#eef; touch-action:none; }
+  #app{ position:fixed; inset:0; }
+  canvas#scene{ position:absolute; inset:0; display:block; width:100%; height:100%; }
+
+  /* HUD top */
+  #hud{ position:absolute; top:0; left:0; right:auto; max-width:54%; padding:8px 10px; display:flex; gap:7px;
+    font-variant-numeric:tabular-nums; font-size:13px; pointer-events:none; z-index:5;
+    text-shadow:0 1px 3px rgba(0,0,0,.8); align-items:flex-start; flex-wrap:wrap; }
+  .hudbox{ background:rgba(8,14,30,.5); border:1px solid rgba(120,160,220,.3); border-radius:8px;
+    padding:5px 8px; backdrop-filter:blur(3px); white-space:nowrap; }
+  .hudbox b{ color:#9fd0ff; font-weight:600; }
+  #warn{ color:#ff5a5a; font-weight:700; letter-spacing:.5px; }
+  #callsign{ color:#ffd479; font-weight:700; }
+
+  /* instrument strip */
+  #panel{ position:absolute; left:0; right:0; bottom:0; height:150px; z-index:4; pointer-events:none;
+    background:linear-gradient(to top, rgba(8,11,20,.92), rgba(8,11,20,.55) 70%, rgba(8,11,20,0));
+    display:flex; align-items:flex-end; }
+  #gauges{ display:block; width:100%; height:150px; }
+
+  /* controls */
+  .btn{ pointer-events:auto; background:rgba(20,30,55,.72); border:1px solid rgba(130,170,230,.5);
+    color:#dce9ff; border-radius:10px; padding:9px 12px; font-size:13px; font-weight:600; cursor:pointer;
+    user-select:none; backdrop-filter:blur(3px); }
+  .btn:active{ background:rgba(60,90,150,.9); }
+
+  #topright{ position:absolute; top:8px; right:10px; display:flex; flex-wrap:wrap; justify-content:flex-end; gap:6px; max-width:62%; z-index:6; }
+
+  /* mobile controls */
+  #mc{ position:absolute; inset:0; z-index:5; pointer-events:none; display:none; }
+  #joy{ position:absolute; left:16px; bottom:16px; width:132px; height:132px; border-radius:50%;
+    background:rgba(16,24,44,.55); border:2px solid rgba(140,180,240,.55); pointer-events:auto; opacity:.9; touch-action:none; }
+  #joyk{ position:absolute; left:50%; top:50%; width:54px; height:54px; margin:-27px 0 0 -27px; border-radius:50%;
+    background:rgba(120,165,235,.85); border:2px solid #cfe2ff; box-shadow:0 2px 8px rgba(0,0,0,.4); }
+  #thr{ position:absolute; right:14px; bottom:14px; width:58px; height:150px; border-radius:14px;
+    background:rgba(16,24,44,.62); border:2px solid rgba(140,180,240,.6); pointer-events:auto; overflow:hidden; opacity:.95; touch-action:none; z-index:6; }
+  #thrfill{ position:absolute; left:0; right:0; bottom:0; height:0%; background:linear-gradient(to top,#2e7d32,#7bd17f); opacity:.65; }
+  #thrlab{ position:absolute; left:0; right:0; top:6px; text-align:center; font-size:11px; color:#dfe9ff; font-weight:700; letter-spacing:.5px; }
+  #thrpct{ position:absolute; left:0; right:0; bottom:6px; text-align:center; font-size:13px; color:#eaf2ff; font-weight:700; text-shadow:0 1px 2px #000; }
+  /* trim : bande compacte juste a gauche des gaz */
+  #trimbox{ position:absolute; right:78px; bottom:14px; width:56px; display:flex; flex-direction:column; align-items:stretch; gap:5px; pointer-events:none; z-index:6; }
+  #trimbox .tlab{ text-align:center; font-size:10px; color:#9fc4ff; font-weight:700; letter-spacing:.5px; }
+  #trimbox .tbtn{ text-align:center; font-size:18px; padding:8px 0; min-width:0; pointer-events:auto; }
+  #bTrimInfo{ text-align:center; font-size:13px; font-weight:700; color:#ffd479; background:rgba(16,24,44,.7); border:1px solid rgba(140,180,240,.4); border-radius:7px; padding:4px 0; }
+  #mcbtns{ position:absolute; left:12px; top:50%; transform:translateY(-50%); display:flex; flex-direction:column; gap:7px; pointer-events:none; }
+  #mcbtns .btn{ text-align:center; min-width:96px; font-size:13px; padding:7px 10px; opacity:.94; }
+  #bPark.on{ background:rgba(150,45,45,.85); border-color:#e08080; }
+  #bRud.manual{ background:rgba(180,120,30,.85); border-color:#f0c070; }
+  /* palonnier : barre horizontale bas-centre */
+  #rudder{ position:absolute; left:50%; transform:translateX(-50%); bottom:16px; width:230px; height:44px; border-radius:22px;
+    background:rgba(16,24,44,.55); border:2px solid rgba(140,180,240,.5); pointer-events:auto; touch-action:none; opacity:.9; }
+  #rudknob{ position:absolute; left:50%; top:50%; width:52px; height:36px; margin:-18px 0 0 -26px; border-radius:10px;
+    background:rgba(120,165,235,.85); border:2px solid #cfe2ff; box-shadow:0 2px 6px rgba(0,0,0,.4); }
+  #rudder .rudlab{ position:absolute; left:0; right:0; top:3px; text-align:center; font-size:9px; color:#cdddf5; font-weight:700; pointer-events:none; }
+  /* carte GPS agrandie (plein ecran) */
+  #gpsBig{ position:absolute; inset:0; z-index:18; display:none; background:rgba(5,8,16,.92); align-items:center; justify-content:center; }
+  #gpsBigCanvas{ width:min(94vw,640px); height:min(80vh,580px); border-radius:14px; border:2px solid rgba(120,160,220,.5); background:#0a0c10; touch-action:none; }
+  #gpsBigClose{ position:absolute; top:14px; right:14px; pointer-events:auto; }
+  /* ---- version mobile : controles et textes agrandis ---- */
+  body.mobile #joy{ width:154px; height:154px; left:14px; bottom:14px; }
+  body.mobile #joyk{ width:64px; height:64px; margin:-32px 0 0 -32px; }
+  body.mobile #thr{ width:68px; height:172px; }
+  body.mobile #trimbox{ right:92px; width:62px; }
+  body.mobile #trimbox .tbtn{ font-size:22px; padding:11px 0; }
+  body.mobile #bTrimInfo{ font-size:15px; }
+  body.mobile #mcbtns{ gap:9px; }
+  body.mobile #mcbtns .btn{ font-size:15px; padding:10px 13px; min-width:112px; }
+  body.mobile #hud{ font-size:15px; }
+  body.mobile #hud .hudbox b{ font-size:17px; }
+  body.mobile #topright .btn{ font-size:14px; padding:9px 12px; }
+  body.mobile #rudder{ width:240px; height:46px; bottom:12px; opacity:.82; }
+  body.mobile #rudknob{ width:58px; height:38px; margin:-19px 0 0 -29px; }
+  /* mobile : boutons secondaires en ligne en haut (degagent manche et planche) */
+  body.mobile #mcbtns{ top:70px; left:8px; right:8px; transform:none; flex-direction:row; flex-wrap:wrap; justify-content:center; gap:6px; }
+  body.mobile #mcbtns .btn{ min-width:0; font-size:12.5px; padding:6px 9px; }
+
+  /* menu */
+  #menu{ position:absolute; inset:0; z-index:20; background:radial-gradient(circle at 50% 30%, #16233f, #070b16);
+    display:flex; align-items:center; justify-content:center; padding:18px; }
+  #card{ width:min(680px,94vw); max-height:92vh; overflow:auto; background:rgba(14,20,38,.96);
+    border:1px solid rgba(120,160,220,.35); border-radius:16px; padding:22px 24px; box-shadow:0 20px 60px rgba(0,0,0,.6); }
+  #card h1{ margin:0 0 2px; font-size:24px; color:#fff; }
+  #card .sub{ color:#9fd0ff; font-size:14px; margin-bottom:14px; }
+  #card h2{ font-size:14px; color:#9fd0ff; margin:16px 0 6px; text-transform:uppercase; letter-spacing:.6px; }
+  #card p,#card li{ font-size:13.5px; line-height:1.5; color:#d6e2f5; }
+  kbd{ background:#243352; border:1px solid #3c527d; border-bottom-width:2px; border-radius:5px; padding:1px 6px;
+    font-family:inherit; font-size:12px; color:#eaf1ff; }
+  .row{ display:flex; gap:10px; flex-wrap:wrap; margin-top:8px; }
+  .big{ font-size:15px; padding:12px 20px; background:linear-gradient(135deg,#2e5496,#3f78c8); border:none; }
+  .seg{ display:flex; gap:6px; flex-wrap:wrap; }
+  .seg .btn.active{ background:#3f78c8; border-color:#cfe2ff; }
+  .grid2{ display:grid; grid-template-columns:1fr 1fr; gap:4px 18px; }
+  small.note{ color:#8ea3c7; }
+
+  /* checklist */
+  #cl{ position:absolute; top:52px; left:10px; z-index:7; width:min(300px,78vw); max-height:60vh; overflow:auto;
+    background:rgba(10,16,32,.92); border:1px solid rgba(120,160,220,.35); border-radius:12px; padding:10px 12px;
+    display:none; font-size:12.5px; }
+  #cl h3{ margin:0 0 4px; font-size:13px; color:#9fd0ff; }
+  #cl .clhint{ font-size:10.5px; color:#8ea3c7; margin-bottom:4px; }
+  #cl .item{ display:flex; align-items:center; gap:7px; padding:3px 0; border-bottom:1px dashed rgba(120,150,200,.18); }
+  #cl .item .nm{ flex:1; }
+  #cl .item .v{ color:#ffd479; text-align:right; font-size:11.5px; }
+  #cl .item .dot{ width:12px; height:12px; border-radius:50%; background:#2a3550; border:1px solid #4a5f8a; flex:none; }
+  #cl .item.man .dot{ border-style:dashed; cursor:pointer; }
+  #cl .item.ok .dot{ background:#2faf4f; border-color:#7fe0a0; }
+  #cl .item.ok .nm{ color:#8fe0a8; }
+  #cl .item.ok .v{ color:#8fe0a8; }
+  #cl .ph{ margin:9px 0 3px; color:#9fd0ff; font-weight:700; font-size:12px; display:flex; justify-content:space-between; }
+  #cl .phc{ color:#8ea3c7; font-weight:600; font-size:11px; }
+  #cl .phc.full{ color:#7fe0a0; }
+
+  /* carte preaffichage */
+  #pa{ position:absolute; top:56px; left:50%; transform:translateX(-50%); z-index:14; width:min(560px,94vw);
+    background:rgba(9,15,30,.96); border:1px solid rgba(120,160,220,.45); border-radius:12px; padding:12px 14px; display:none; }
+  .pah{ display:flex; justify-content:space-between; align-items:center; margin-bottom:6px; }
+  .pah b{ color:#9fd0ff; font-size:15px; }
+  .paclose{ cursor:pointer; pointer-events:auto; color:#cdddf5; font-size:12px; background:rgba(40,54,86,.8); padding:4px 9px; border-radius:7px; }
+  .paorder{ font-size:11.5px; color:#cfe0ff; margin-bottom:8px; }
+  .patab{ width:100%; border-collapse:collapse; margin-bottom:9px; font-size:12px; }
+  .patab th{ color:#9fd0ff; font-weight:700; padding:3px 4px; border-bottom:1px solid rgba(120,150,200,.3); font-size:11px; text-align:center; }
+  .patab td{ text-align:center; padding:4px 4px; color:#e8eefc; border-bottom:1px solid rgba(120,150,200,.12); }
+  .patab td.rl{ text-align:left; color:#9fd0ff; font-weight:700; }
+  .patab td.hl{ color:#ffd479; font-weight:700; }
+  .patab td.vz{ color:#8fe0ff; font-size:11px; }
+  .patab .vz{ color:#8fe0ff; font-size:10px; }
+  .parel{ font-size:11px; color:#bcd0ef; background:rgba(30,42,70,.5); border-radius:8px; padding:7px 9px; line-height:1.5; }
+
+  /* cockpit + pannes */
+  #cockpit,#failpanel{ position:absolute; top:52px; right:10px; z-index:8; width:min(300px,82vw); max-height:72vh; overflow:auto;
+    background:rgba(10,16,32,.94); border:1px solid rgba(120,160,220,.4); border-radius:12px; padding:11px 12px; display:none; }
+  #cockpit h3,#failpanel h3{ margin:0 0 8px; font-size:13px; color:#9fd0ff; }
+  .estate{ float:right; font-size:11px; color:#ff8a6a; font-weight:700; }
+  .estate.on{ color:#7fe0a0; }
+  .sw{ display:flex; justify-content:space-between; align-items:center; padding:6px 8px; margin-bottom:5px;
+    background:rgba(30,42,70,.6); border:1px solid rgba(120,150,200,.25); border-radius:8px; cursor:pointer;
+    font-size:12.5px; pointer-events:auto; user-select:none; }
+  .sw .t{ width:40px; height:20px; border-radius:11px; background:#3a2030; border:1px solid #633; position:relative; transition:.12s; }
+  .sw .t:after{ content:''; position:absolute; left:2px; top:1.5px; width:15px; height:15px; border-radius:50%; background:#c88; transition:.12s; }
+  .sw.on .t{ background:#1f5a34; border-color:#2f7d46; }
+  .sw.on .t:after{ left:22px; background:#8fe0a8; }
+  .startbtn{ width:100%; text-align:center; margin-top:7px; }
+  .startbtn.alt{ background:rgba(46,84,150,.75); }
+  #btnStarter:active{ background:#7a5a20; }
+  .radios{ margin-top:10px; display:grid; grid-template-columns:1fr 1fr; gap:5px; font-size:11.5px; color:#bcd; }
+  .radios b{ color:#ffd479; }
+  .fb{ width:100%; text-align:left; margin-bottom:6px; }
+  .fb.clear{ background:rgba(90,40,40,.7); }
+  #failpanel .hint{ font-size:11px; color:#8ea3c7; margin:6px 0 0; }
+
+  #debrief{ position:absolute; inset:0; z-index:25; display:none; align-items:center; justify-content:center; background:rgba(5,8,16,.7); }
+  #debrief .d{ width:min(440px,92vw); background:rgba(14,20,38,.98); border:1px solid rgba(120,160,220,.4);
+    border-radius:14px; padding:20px 22px; }
+  #debrief h2{ margin:0 0 4px; font-size:19px; color:#fff; }
+  #debrief .score{ font-size:30px; font-weight:800; margin:6px 0; }
+  #debrief ul{ margin:8px 0; padding-left:18px; } #debrief li{ font-size:13px; margin:3px 0; color:#d6e2f5; }
+  @media (max-width:860px){ #hud{ font-size:11px; gap:5px; max-width:46%; } .hidenarrow{ display:none; }
+    #topright .btn{ padding:6px 8px; font-size:12px; } .hudbox{ padding:4px 6px; } }
+  @media (max-width:560px){ #hud .hudbox:first-child #apt{ display:none; } }
+</style>
+</head>
+<body>
+<div id="app">
+  <canvas id="scene"></canvas>
+
+  <div id="hud">
+    <div class="hudbox"><span id="callsign">F-JYCU</span>&nbsp;<span id="apt">LFER</span></div>
+    <div class="hudbox">IAS <b><span id="hIas">0</span></b></div>
+    <div class="hudbox">ALT <b><span id="hAlt">0</span></b></div>
+    <div class="hudbox">Vz <b><span id="hVs">0</span></b></div>
+    <span id="hHdg" style="display:none">0</span>
+    <span id="hWind" style="display:none">0</span>
+    <span id="hRpm" style="display:none">0</span>
+    <div class="hudbox" id="warnBox" style="display:none">&#9888; <span id="warn"></span></div>
+  </div>
+
+  <div id="topright">
+    <div class="btn" id="bView">Vue</div>
+    <div class="btn" id="bCockpit">Cockpit</div>
+    <div class="btn" id="bChk">Checklist</div>
+    <div class="btn" id="bPre">Préaff.</div>
+    <div class="btn" id="bFail">Pannes</div>
+    <div class="btn" id="bSound">Son ON</div>
+    <div class="btn" id="bFull">&#9974;</div>
+    <div class="btn" id="bReset">Reset</div>
+    <div class="btn" id="bMenu">Menu</div>
+  </div>
+
+  <div id="cl"></div>
+
+  <div id="pa">
+    <div class="pah">
+      <b>Préaffichage Pioneer 200</b>
+      <span class="paclose" id="paClose">Fermer &#10005;</span>
+    </div>
+    <div class="paorder">Ordre au sol : <b>1 Assiette &middot; 2 Puissance &middot; 3 Compense</b> &nbsp;|&nbsp; En vol : <b>1 Puissance &middot; 2 Assiette &middot; 3 Compense</b></div>
+    <table class="patab">
+      <tr><th></th><th>Palier<br>croisière</th><th>Palier<br>attente</th><th>Palier<br>atterrissage</th><th>Descente<br>normale</th></tr>
+      <tr><td class="rl">Assiette</td><td>-4 d</td><td>-1 d</td><td>-3 d</td><td>-6 / -7 d</td></tr>
+      <tr><td class="rl">Puissance</td><td>4500</td><td>3900</td><td>4300</td><td>3500</td></tr>
+      <tr><td class="rl">Vitesse</td><td>~160</td><td>~110</td><td>~100</td><td class="vz">Vz -500 ft/min</td></tr>
+    </table>
+    <table class="patab">
+      <tr><th></th><th>Décollage</th><th>Montée<br>initiale</th><th>Montée<br>normale</th><th>Finale</th></tr>
+      <tr><td class="rl">Assiette</td><td>0 d</td><td>+2 d</td><td>0 d</td><td>-4 / -5 d</td></tr>
+      <tr><td class="rl">Puissance</td><td>Plein gaz</td><td>Plein gaz</td><td>Plein gaz</td><td>3300-3500</td></tr>
+      <tr><td class="rl">Vitesse</td><td>&ge;80 &rarr; 110</td><td>110</td><td class="hl">130 km/h</td><td class="hl">90-100 km/h<br><span class="vz">Vz -200/-300</span></td></tr>
+    </table>
+    <div class="parel">
+      &Delta; Assiette &plusmn;1 d &rarr; &Delta;Vi &#8723;10 km/h &nbsp;&amp;&nbsp; &Delta;Vz &plusmn;150 ft/min<br>
+      &Delta; Puissance &plusmn;200 rpm &rarr; &Delta;Vi &plusmn;10 km/h &nbsp;&middot;&nbsp; <i>d = doigts sous l'horizon</i>
+    </div>
+  </div>
+
+  <div id="cockpit">
+    <h3>Cockpit F-JYCU <span id="engState" class="estate">MOTEUR COUPE</span></h3>
+    <div class="sw" id="swMaster"><span>MASTER</span><span class="t"></span></div>
+    <div class="sw" id="swMag1"><span>MAGNETO 1</span><span class="t"></span></div>
+    <div class="sw" id="swMag2"><span>MAGNETO 2</span><span class="t"></span></div>
+    <div class="sw" id="swFuel"><span>ESSENCE (robinet)</span><span class="t"></span></div>
+    <div class="sw" id="swPump"><span>POMPE (Boost-P)</span><span class="t"></span></div>
+    <div class="sw" id="swChoke"><span>STARTER (choke)</span><span class="t"></span></div>
+    <div class="sw" id="swPark"><span>FREIN DE PARC</span><span class="t"></span></div>
+    <div class="sw" id="swNav"><span>NAV / ANTICOL</span><span class="t"></span></div>
+    <div class="sw" id="swPhare"><span>PHARE</span><span class="t"></span></div>
+    <div class="startbtn btn" id="btnStarter">DEMARREUR (maintenir)</div>
+    <div class="startbtn btn alt" id="btnAuto">Mise en route auto</div>
+    <div class="radios">
+      <div>COM A/A <b>119.930</b></div><div>ULM <b>123.500</b></div>
+      <div>XPDR <b>7000</b></div><div>Compensateur <span id="trimV">0</span></div>
+    </div>
+  </div>
+
+  <div id="failpanel">
+    <h3>Scenarios de panne</h3>
+    <div class="btn fb" data-f="engine_takeoff">Panne moteur au decollage</div>
+    <div class="btn fb" data-f="engine_flight">Panne moteur en vol</div>
+    <div class="btn fb" data-f="partial">Perte partielle de puissance</div>
+    <div class="btn fb" data-f="oil">Chute de pression d'huile</div>
+    <div class="btn fb" data-f="electrical">Panne electrique</div>
+    <div class="btn fb" data-f="random">Panne aleatoire</div>
+    <div class="btn fb clear" data-f="clear">Annuler la panne</div>
+    <p class="hint">Vitesse de plane : 110 km/h. Choisir un champ, garder l'axe et la vitesse.</p>
+  </div>
+
+  <div id="panel"><canvas id="gauges"></canvas></div>
+
+  <div id="mc">
+    <div id="joy"><div id="joyk"></div></div>
+    <div id="thr"><div id="thrfill"></div><div id="thrlab">GAZ</div><div id="thrpct">0%</div></div>
+    <div id="trimbox">
+      <div class="tlab">TRIM</div>
+      <div class="btn tbtn" id="bTrimU">&#9650;</div>
+      <div id="bTrimInfo">0 d</div>
+      <div class="btn tbtn" id="bTrimD">&#9660;</div>
+    </div>
+    <div id="mcbtns">
+      <div class="btn" id="bFlapD">Volets + <span id="flapInfo">(0)</span></div>
+      <div class="btn" id="bFlapU">Volets -</div>
+      <div class="btn" id="bBrake">Freins</div>
+      <div class="btn" id="bPark">Frein parc : <span id="parkInfo">SERRÉ</span></div>
+      <div class="btn" id="bRud">Palonniers : <span id="rudInfo">Auto</span></div>
+    </div>
+    <div id="rudder"><div id="rudknob"></div><span class="rudlab">PALONNIERS</span></div>
+  </div>
+
+  <div id="gpsBig"><canvas id="gpsBigCanvas"></canvas><div class="btn" id="gpsBigClose">Fermer la carte &#10005;</div></div>
+
+  <div id="menu">
+    <div id="card">
+      <h1>Simulateur Pioneer 200</h1>
+      <div class="sub">F-JYCU &middot; Aerodrome de Redon / Bains-sur-Oust &middot; <b style="color:#7fe0a0">Rendu HD</b> (ciel, bocage, cockpit enveloppant)</div>
+      <p>Entrainement au vol sur le Pioneer 200. Modele de vol cale sur les donnees reelles de l'appareil (vitesses, decrochage, montee, moteur Rotax 912). Jouable au clavier sur PC et au doigt sur smartphone.</p>
+
+      <h2>Conditions</h2>
+      <div class="grid2">
+        <div>Vent <div class="seg" id="segWind">
+          <span class="btn active" data-w="0">Calme</span>
+          <span class="btn" data-w="15">15 km/h</span>
+          <span class="btn" data-w="25">25 km/h (max)</span>
+        </div></div>
+        <div>Depart <div class="seg" id="segStart">
+          <span class="btn active" data-s="rwy">Piste</span>
+          <span class="btn" data-s="air">En vol</span>
+        </div></div>
+      </div>
+      <div style="margin-top:10px">Moteur (depart piste) <div class="seg" id="segEng">
+        <span class="btn active" data-e="ready">Pret a rouler</span>
+        <span class="btn" data-e="cold">A demarrer (procedure complete)</span>
+      </div></div>
+
+      <h2>Commandes PC</h2>
+      <div class="grid2">
+        <div><kbd>&uarr;</kbd>/<kbd>&darr;</kbd> ou <kbd>W</kbd>/<kbd>S</kbd> : tangage</div>
+        <div><kbd>&larr;</kbd>/<kbd>&rarr;</kbd> ou <kbd>A</kbd>/<kbd>D</kbd> : roulis</div>
+        <div><kbd>Q</kbd>/<kbd>E</kbd> : palonnier (lacet)</div>
+        <div><kbd>Maj</kbd>/<kbd>Ctrl</kbd> : gaz +/-</div>
+        <div><kbd>F</kbd>/<kbd>G</kbd> : volets + / -</div>
+        <div><kbd>B</kbd> : freins &nbsp; <kbd>V</kbd> : vue</div>
+        <div><kbd>R</kbd> : reset &nbsp; <kbd>P</kbd> : pause</div>
+        <div><kbd>C</kbd> : checklist &nbsp; <kbd>,</kbd>/<kbd>.</kbd> : compensateur</div>
+      </div>
+      <p style="margin-top:6px"><small class="note"><b>Regarder dans le cockpit :</b> <b>maintenez le clic et glissez</b> la souris (haut, bas, gauche, droite). <kbd>Espace</kbd> recentre. <b>Un clic simple</b> (sans glisser) <b>actionne</b> une commande : interrupteurs, cle magnetos, DEMARREUR, levier de volets, frein de parc, starter, parachute. Mise en route : ESSENCE, POMPE, MASTER, STARTER si froid, cle sur BOTH, puis maintenir DEMARREUR. <b>Decollage :</b> plein gaz (<kbd>Maj</kbd>), a 80 km/h tirer le manche (<kbd>&uarr;</kbd> ou <kbd>W</kbd>). Sur mobile : glisser pour regarder, taper pour actionner. Boutons en haut a droite : <b>Cockpit</b>, <b>Pannes</b>, <b>Checklist</b>, <b>Son</b>.</small></p>
+
+      <div class="row">
+        <button class="btn big" id="bStart">Demarrer le vol</button>
+        <label class="btn" style="display:flex;align-items:center;gap:8px"><input type="checkbox" id="chkTilt"> Pilotage par inclinaison (mobile)</label>
+      </div>
+      <p style="margin-top:12px"><small class="note">Prototype d'entrainement. Ne remplace ni la formation reelle, ni le manuel de vol, ni les consignes du club. Donnees terrain (QFU, piste) a confirmer sur la carte VAC officielle.</small></p>
+    </div>
+  </div>
+  <div id="debrief"><div class="d">
+    <h2 id="dTitle">Debrief</h2>
+    <div class="score" id="dScore"></div>
+    <ul id="dList"></ul>
+    <div class="btn big" id="dClose" style="margin-top:8px; text-align:center">Continuer</div>
+  </div></div>
+</div>
+
+<script type="importmap">
+{ "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js" } }
+</script>
+<script type="module">
+import * as THREE from 'three';
+
+// ===================================================================
+//  CONSTANTES PHYSIQUES (donnees reelles Pioneer 200 / F-JYCU)
+// ===================================================================
+const KMH = 1/3.6;              // km/h -> m/s
+const MS2KMH = 3.6;
+const FT = 0.3048;              // ft -> m
+const M2FT = 1/0.3048;
+const RHO0 = 1.225;             // densite air niveau mer
+const G = 9.81;
+
+const AC = {
+  mass: 380,                    // kg (charge courante, entre 294 vide et 450 MTOW)
+  S: 9.3,                       // surface alaire m2
+  b: 7.04,                      // envergure m
+  CL0: 0.25,
+  CLa: 3.5,                     // dCL/dalpha : cale pour que 160->110 = 3 doigts (2 deg/doigt)
+  alphaStall: 0.423,            // ~24 deg : conserve Vs1 ~70 km/h avec la pente reduite
+  CD0: 0.028,                   // cale sur les paliers de preaffichage
+  oswald: 0.70,                 // trainee induite realiste (bon decollage/montee)
+  powerMax: 59000,              // W (Rotax 912 ~80 ch)
+  propEff: 0.58,
+  thrustStatic: 1550,           // N (cap a basse vitesse)
+  rpmIdle: 1800, rpmMax: 5800, rpmRedline: 5800, rpmGreen:[1400,5500],
+  // vitesses (km/h)
+  Vne:240, Vno:165, Vfe:110, Vs1:70, Vs0:60, Vr:80,
+  gearHeight: 0.9               // hauteur oeil roues au sol
+};
+AC.AR = AC.b*AC.b/AC.S;
+AC.k = 1/(Math.PI*AC.oswald*AC.AR);
+// --- preaffichage assiette : l'oeil pilote est au-dessus du capot, donc en palier
+//     rapide l'assiette "vue" est de 4 doigts sous l'horizon. assiette(doigts)=(tangage-DOIGT0)/DOIGTK
+const DOIGT0 = 9.33;   // tangage (deg) pour 0 doigt (capot sur l'horizon)
+const DOIGTK = 2.0;    // 1 doigt = 2 deg (largeur d'un doigt, bras tendu) -> realiste
+
+// Terrain (donnees reelles LFER - VAC / DSAE)
+const RUNWAY = { len: 840, width: 20, heading: 45 }; // QFU 04/22, 840x20 m revetue
+const FIELD_ELEV_FT = 225;      // altitude terrain LFER (ft)
+const PATTERN_FT = 1225;        // tour de piste ~1000 ft AGL
+const FREQ_AA = '119.930';      // auto-info A/A Redon
+const FREQ_ULM = '123.500';     // tour de piste ULM
+function altFt(){ return state.pos.y*M2FT + FIELD_ELEV_FT; }
+// lieux (repere monde : X est, Z sud). Rennes au NE (dans l'axe de piste 04), Redon au SO.
+const PLACES=[
+  {name:'LFER',          x:0,     z:0,     kind:'field'},
+  {name:'Redon',         x:-1500, z:1200,  kind:'town'},
+  {name:'Bains/Oust',    x:650,   z:-850,  kind:'village'},
+  {name:'Rennes',        x:5200,  z:-5600, kind:'city'},
+];
+
+// ===================================================================
+//  THREE.JS : scene, rendu
+// ===================================================================
+const canvas = document.getElementById('scene');
+const renderer = new THREE.WebGLRenderer({ canvas, antialias:true, powerPreference:'high-performance' });
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+renderer.shadowMap.enabled = false;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;   // rendu cinema : hautes lumieres douces, couleurs riches
+renderer.toneMappingExposure = 1.12;
+
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x8fb6e6);
+scene.fog = new THREE.Fog(0xcdddf0, 2600, 16000);     // brume d'horizon plus claire, portee etendue
+
+const camera = new THREE.PerspectiveCamera(62, 1, 0.3, 30000);
+
+// lumieres
+const hemi = new THREE.HemisphereLight(0xcfe3ff, 0x5a6b4a, 0.95);
+scene.add(hemi);
+const sun = new THREE.DirectionalLight(0xfff2d8, 1.15);
+sun.position.set(-1600, 1400, 1800);
+scene.add(sun);
+const sunBack = new THREE.DirectionalLight(0xbcd0ff, 0.25); sunBack.position.set(1200,600,-1400); scene.add(sunBack);
+// disque solaire + halo
+(function sunDisc(){
+  const c=document.createElement('canvas'); c.width=c.height=256; const x=c.getContext('2d');
+  const grd=x.createRadialGradient(128,128,8,128,128,128);
+  grd.addColorStop(0,'rgba(255,250,235,1)'); grd.addColorStop(0.08,'rgba(255,248,225,0.95)');
+  grd.addColorStop(0.25,'rgba(255,240,200,0.35)'); grd.addColorStop(1,'rgba(255,240,200,0)');
+  x.fillStyle=grd; x.fillRect(0,0,256,256);
+  const t=new THREE.CanvasTexture(c);
+  const sp=new THREE.Sprite(new THREE.SpriteMaterial({map:t,transparent:true,depthWrite:false,toneMapped:false,blending:THREE.AdditiveBlending}));
+  sp.scale.set(2600,2600,1); sp.position.set(-7000,6200,8000); scene.add(sp);
+})();
+const SUN_DIR = new THREE.Vector3(-7000,6200,8000).normalize();
+
+// ---- ciel : grand dome degrade + halo solaire + brume d'horizon ----
+(function sky(){
+  const g = new THREE.SphereGeometry(16000, 32, 20);
+  const m = new THREE.ShaderMaterial({
+    side: THREE.BackSide, depthWrite:false, toneMapped:false,
+    uniforms:{ uSun:{value:SUN_DIR.clone()} },
+    vertexShader:`varying vec3 vP; void main(){ vP=position; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0);} `,
+    fragmentShader:`
+      varying vec3 vP; uniform vec3 uSun;
+      void main(){
+        vec3 d = normalize(vP);
+        float h = clamp(d.y*0.5+0.5, 0.0, 1.0);
+        vec3 zenith = vec3(0.13,0.34,0.66);
+        vec3 mid    = vec3(0.38,0.58,0.82);
+        vec3 haze   = vec3(0.86,0.90,0.94);
+        // degrade zenith -> horizon en deux temps
+        vec3 col = mix(haze, mid, smoothstep(0.0,0.28,h));
+        col = mix(col, zenith, smoothstep(0.28,0.92,h));
+        // halo solaire diffus dans le ciel
+        float sd = max(dot(d, normalize(uSun)), 0.0);
+        col += vec3(1.0,0.92,0.78) * pow(sd, 6.0) * 0.35;
+        col += vec3(1.0,0.95,0.85) * pow(sd, 180.0) * 0.6;
+        // leger renfort de brume sur la bande d'horizon
+        col = mix(col, haze, smoothstep(0.10,0.0,h)*0.6);
+        gl_FragColor = vec4(col, 1.0);
+      }`
+  });
+  scene.add(new THREE.Mesh(g,m));
+})();
+
+// ---- sol : bocage breton (parcelles irregulieres + haies) ----
+function groundTexture(){
+  const N=2048; const c=document.createElement('canvas'); c.width=c.height=N; const x=c.getContext('2d');
+  x.fillStyle='#71914f'; x.fillRect(0,0,N,N);
+  // teintes de champs : prairies, cultures, terres labourees, colza
+  const cols=['#6f8f4e','#7ba158','#8bab63','#9cb86f','#638046','#86a85a','#5c7a40',
+              '#a7a765','#b7975a','#9c8450','#c9bd6e','#748f4a'];
+  // parcelles en bandes irregulieres facon remembrement
+  const cells=14, step=N/cells;
+  for(let gy=0; gy<cells; gy++){
+    for(let gx=0; gx<cells; gx++){
+      const jx=(Math.random()-0.5)*step*0.5, jy=(Math.random()-0.5)*step*0.5;
+      const w=step*(0.9+Math.random()*0.5), h=step*(0.9+Math.random()*0.5);
+      x.save(); x.translate(gx*step+step/2+jx, gy*step+step/2+jy);
+      x.rotate((Math.random()-0.5)*0.25);
+      x.fillStyle=cols[(Math.random()*cols.length)|0];
+      x.fillRect(-w/2,-h/2,w,h);
+      // sillons sur les terres labourees
+      if(Math.random()<0.3){ x.globalAlpha=0.10; x.strokeStyle='#5a4a30'; x.lineWidth=1.5;
+        for(let s=-h/2;s<h/2;s+=5){ x.beginPath(); x.moveTo(-w/2,s); x.lineTo(w/2,s); x.stroke(); }
+        x.globalAlpha=1; }
+      x.restore();
+    }
+  }
+  // haies (bordures bocageres) entre les bandes
+  x.strokeStyle='#45602f'; x.lineWidth=3; x.globalAlpha=0.55;
+  for(let gy=0; gy<=cells; gy++){ x.beginPath();
+    for(let gx=0; gx<=cells; gx++){ const px=gx*step, py=gy*step+(Math.random()-0.5)*step*0.3;
+      gx===0?x.moveTo(px,py):x.lineTo(px,py);} x.stroke(); }
+  for(let gx=0; gx<=cells; gx++){ x.beginPath();
+    for(let gy=0; gy<=cells; gy++){ const px=gx*step+(Math.random()-0.5)*step*0.3, py=gy*step;
+      gy===0?x.moveTo(px,py):x.lineTo(px,py);} x.stroke(); }
+  x.globalAlpha=1;
+  // grain fin
+  x.globalAlpha=0.05;
+  for(let i=0;i<2600;i++){ x.fillStyle=Math.random()>.5?'#ffffff':'#000000';
+    x.fillRect(Math.random()*N,Math.random()*N,2,2); }
+  x.globalAlpha=1;
+  const t=new THREE.CanvasTexture(c); t.wrapS=t.wrapT=THREE.RepeatWrapping; t.repeat.set(55,55);
+  t.anisotropy=8; return t;
+}
+const ground = new THREE.Mesh(
+  new THREE.PlaneGeometry(40000,40000),
+  new THREE.MeshLambertMaterial({ map:groundTexture() })
+);
+ground.rotation.x = -Math.PI/2; ground.position.y = 0; scene.add(ground);
+
+// repere monde : X est, Z sud (nord = -Z). Cap 0 = nord = -Z.
+function headingToDir(deg){ const r=THREE.MathUtils.degToRad(deg); return new THREE.Vector3(Math.sin(r),0,-Math.cos(r)); }
+
+// ---- piste + taxiway + apron ----
+const terrain = new THREE.Group(); scene.add(terrain);
+(function buildRunway(){
+  const hd = RUNWAY.heading;
+  const dir = headingToDir(hd);                 // axe piste
+  const perp = new THREE.Vector3(-dir.z,0,dir.x);
+  // piste asphalte
+  const rw = new THREE.Mesh(new THREE.PlaneGeometry(RUNWAY.width, RUNWAY.len),
+    new THREE.MeshLambertMaterial({ color:0x3a3d42 }));
+  rw.rotation.x=-Math.PI/2; rw.rotation.z=THREE.MathUtils.degToRad(-hd); rw.position.y=0.05; terrain.add(rw);
+  // marquage : axe + seuils
+  const paint = new THREE.MeshBasicMaterial({ color:0xf2f2f2 });
+  for(let s=-RUNWAY.len/2+20; s<RUNWAY.len/2-20; s+=30){
+    const d=new THREE.Mesh(new THREE.PlaneGeometry(0.8,12), paint);
+    d.rotation.x=-Math.PI/2; d.rotation.z=THREE.MathUtils.degToRad(-hd);
+    const p=dir.clone().multiplyScalar(s); d.position.set(p.x,0.08,p.z); terrain.add(d);
+  }
+  [-1,1].forEach(sgn=>{
+    for(let i=-4;i<=4;i++){ if(i===0)continue;
+      const bar=new THREE.Mesh(new THREE.PlaneGeometry(2.2,10),paint);
+      bar.rotation.x=-Math.PI/2; bar.rotation.z=THREE.MathUtils.degToRad(-hd);
+      const p=dir.clone().multiplyScalar(sgn*(RUNWAY.len/2-14)).add(perp.clone().multiplyScalar(i*2.6));
+      bar.position.set(p.x,0.08,p.z); terrain.add(bar);
+    }
+  });
+  // taxiway + apron
+  const tw=new THREE.Mesh(new THREE.PlaneGeometry(10,120), new THREE.MeshLambertMaterial({color:0x44474d}));
+  tw.rotation.x=-Math.PI/2; tw.rotation.z=THREE.MathUtils.degToRad(-hd);
+  const twp=dir.clone().multiplyScalar(-RUNWAY.len/2+120).add(perp.clone().multiplyScalar(60));
+  tw.position.set(twp.x,0.04,twp.z); tw.rotation.z=THREE.MathUtils.degToRad(-hd); terrain.add(tw);
+  const ap=new THREE.Mesh(new THREE.PlaneGeometry(70,55), new THREE.MeshLambertMaterial({color:0x4a4d53}));
+  ap.rotation.x=-Math.PI/2; const app=dir.clone().multiplyScalar(-RUNWAY.len/2+170).add(perp.clone().multiplyScalar(95));
+  ap.position.set(app.x,0.04,app.z); terrain.add(ap);
+
+  // hangars
+  function hangar(px,pz,rot,col){
+    const g=new THREE.Group();
+    const body=new THREE.Mesh(new THREE.BoxGeometry(22,7,14), new THREE.MeshLambertMaterial({color:col}));
+    body.position.y=3.5; g.add(body);
+    const roof=new THREE.Mesh(new THREE.CylinderGeometry(7,7,22.4,12,1,false,0,Math.PI),
+      new THREE.MeshLambertMaterial({color:0x8a9099}));
+    roof.rotation.z=Math.PI/2; roof.position.y=7; g.add(roof);
+    g.position.set(px,0,pz); g.rotation.y=rot; terrain.add(g);
+  }
+  const base=dir.clone().multiplyScalar(-RUNWAY.len/2+170).add(perp.clone().multiplyScalar(110));
+  hangar(base.x,base.z, THREE.MathUtils.degToRad(-hd), 0xb7bcc4);
+  const base2=base.clone().add(dir.clone().multiplyScalar(26));
+  hangar(base2.x,base2.z, THREE.MathUtils.degToRad(-hd), 0xaeb4bd);
+  const base3=base.clone().add(dir.clone().multiplyScalar(-26));
+  hangar(base3.x,base3.z, THREE.MathUtils.degToRad(-hd), 0xc3c7cf);
+
+  // manche a air
+  const windsock=new THREE.Group();
+  const pole=new THREE.Mesh(new THREE.CylinderGeometry(0.1,0.1,6), new THREE.MeshLambertMaterial({color:0xdddddd}));
+  pole.position.y=3; windsock.add(pole);
+  const sock=new THREE.Mesh(new THREE.ConeGeometry(0.7,3,10,1,true),
+    new THREE.MeshLambertMaterial({color:0xff6a00,side:THREE.DoubleSide}));
+  sock.rotation.z=Math.PI/2; sock.position.set(1.6,5.6,0); windsock.add(sock);
+  const wsp=dir.clone().multiplyScalar(-RUNWAY.len/2+60).add(perp.clone().multiplyScalar(35));
+  windsock.position.set(wsp.x,0,wsp.z); terrain.add(windsock);
+  window.__windsock = sock;
+
+  // numeros de piste 04 / 22 (seuils)
+  function numTex(txt){ const c=document.createElement('canvas'); c.width=128;c.height=256; const x=c.getContext('2d');
+    x.fillStyle='rgba(0,0,0,0)'; x.fillRect(0,0,128,256);
+    x.fillStyle='#f2f2f2'; x.font='bold 150px sans-serif'; x.textAlign='center'; x.textBaseline='middle';
+    x.fillText(txt,64,130); return new THREE.CanvasTexture(c); }
+  function rwyNumber(txt,sgn){
+    const m=new THREE.Mesh(new THREE.PlaneGeometry(7,12), new THREE.MeshBasicMaterial({map:numTex(txt),transparent:true}));
+    m.rotation.x=-Math.PI/2; m.rotation.z=THREE.MathUtils.degToRad(-hd)+(sgn<0?Math.PI:0);
+    const p=dir.clone().multiplyScalar(sgn*(RUNWAY.len/2-35)); m.position.set(p.x,0.09,p.z); terrain.add(m);
+  }
+  rwyNumber('04',-1); rwyNumber('22',1);
+
+  // club-house + bureau de piste
+  const club=new THREE.Group();
+  const cb=new THREE.Mesh(new THREE.BoxGeometry(14,4.5,9), new THREE.MeshLambertMaterial({color:0xd8d2c4}));
+  cb.position.y=2.25; club.add(cb);
+  const roof=new THREE.Mesh(new THREE.BoxGeometry(15,0.4,10), new THREE.MeshLambertMaterial({color:0x7a3b2e}));
+  roof.position.y=4.6; club.add(roof);
+  const tower=new THREE.Mesh(new THREE.BoxGeometry(3,6,3), new THREE.MeshLambertMaterial({color:0xe6e0d2}));
+  tower.position.set(5,3,0); club.add(tower);
+  const cp=dir.clone().multiplyScalar(-RUNWAY.len/2+150).add(perp.clone().multiplyScalar(70));
+  club.position.set(cp.x,0,cp.z); club.rotation.y=THREE.MathUtils.degToRad(-hd); terrain.add(club);
+
+  // quelques ULM parques sur l'aire
+  function parked(px,pz,col){ const g=new THREE.Group();
+    const f=new THREE.Mesh(new THREE.CylinderGeometry(0.3,0.4,3.6,10), new THREE.MeshLambertMaterial({color:col}));
+    f.rotation.x=Math.PI/2; f.position.y=0.8; g.add(f);
+    const w=new THREE.Mesh(new THREE.BoxGeometry(6.5,0.12,1.2), new THREE.MeshLambertMaterial({color:col}));
+    w.position.y=0.75; g.add(w);
+    const t=new THREE.Mesh(new THREE.BoxGeometry(0.1,0.8,0.6), new THREE.MeshLambertMaterial({color:col})); t.position.set(0,1.1,1.6); g.add(t);
+    g.position.set(px,0,pz); g.rotation.y=THREE.MathUtils.degToRad(-hd)+0.3; terrain.add(g);
+  }
+  const ap0=dir.clone().multiplyScalar(-RUNWAY.len/2+170).add(perp.clone().multiplyScalar(90));
+  parked(ap0.x,ap0.z,0xdedede);
+  const ap1=ap0.clone().add(perp.clone().multiplyScalar(9)); parked(ap1.x,ap1.z,0xe8d28a);
+  const ap2=ap0.clone().add(perp.clone().multiplyScalar(-9)); parked(ap2.x,ap2.z,0xc9d3e0);
+})();
+
+// ---- arbres + bosquets (reperes visuels) ----
+(function trees(){
+  const trunkM=new THREE.MeshLambertMaterial({color:0x5a4631});
+  const leafM=new THREE.MeshLambertMaterial({color:0x3f6b36});
+  const leafM2=new THREE.MeshLambertMaterial({color:0x4d7a3e});
+  const tg=new THREE.Group();
+  for(let i=0;i<650;i++){
+    const r=400+Math.random()*7000, a=Math.random()*Math.PI*2;
+    const x=Math.cos(a)*r, z=Math.sin(a)*r;
+    // eviter la piste
+    if(Math.abs(x)<60 && Math.abs(z)<RUNWAY.len/2+60) continue;
+    const s=0.7+Math.random()*1.6;
+    const t=new THREE.Mesh(new THREE.CylinderGeometry(0.25*s,0.35*s,3*s),trunkM); t.position.set(x,1.5*s,z);
+    const c=new THREE.Mesh(new THREE.ConeGeometry(2.2*s,5*s,7), Math.random()>.5?leafM:leafM2);
+    c.position.set(x,4.5*s,z); tg.add(t); tg.add(c);
+  }
+  scene.add(tg);
+})();
+
+// ---- villages bretons : Redon, Rennes, Bains-sur-Oust + hameaux + riviere ----
+(function landscape(){
+  const g=new THREE.Group();
+  const wallCols=[0xdcd3c3,0xe6ddcd,0xcfc6b4,0xd3cabc,0xc7cdd2,0xe8e2d6].map(c=>new THREE.MeshLambertMaterial({color:c}));
+  const roofCols=[0x8a4332,0x9c5540,0x7a3e30,0x6a5a54,0x586069,0x4f5862].map(c=>new THREE.MeshLambertMaterial({color:c}));
+  const stone=new THREE.MeshLambertMaterial({color:0xcfc7b4});
+  const slate=new THREE.MeshLambertMaterial({color:0x4b535d});
+  const concrete=[0xbfc4cb,0xd0cfc9,0xb2bac2,0xc8c3b8].map(c=>new THREE.MeshLambertMaterial({color:c}));
+  const pick=a=>a[(Math.random()*a.length)|0];
+  function house(px,pz,w,dep,h,roofH){
+    const body=new THREE.Mesh(new THREE.BoxGeometry(w,h,dep), pick(wallCols)); body.position.set(px,h/2,pz); g.add(body);
+    const roof=new THREE.Mesh(new THREE.ConeGeometry(Math.max(w,dep)*0.70,roofH,4), pick(roofCols));
+    roof.rotation.y=Math.PI/4; roof.position.set(px,h+roofH/2,pz); g.add(roof);
+  }
+  function church(px,pz){
+    const nave=new THREE.Mesh(new THREE.BoxGeometry(9,7,16), stone); nave.position.set(px,3.5,pz); g.add(nave);
+    const roof=new THREE.Mesh(new THREE.ConeGeometry(7,4,4), slate); roof.rotation.y=Math.PI/4; roof.position.set(px,9,pz); roof.scale.set(0.75,1,1.6); g.add(roof);
+    const tower=new THREE.Mesh(new THREE.BoxGeometry(5,15,5), stone); tower.position.set(px,7.5,pz-9); g.add(tower);
+    const spire=new THREE.Mesh(new THREE.ConeGeometry(3.4,11,4), slate); spire.rotation.y=Math.PI/4; spire.position.set(px,20.5,pz-9); g.add(spire);
+  }
+  function town(cx,cz,radius,count,tallFrac){
+    for(let i=0;i<count;i++){
+      const a=Math.random()*Math.PI*2, r=Math.pow(Math.random(),0.7)*radius;
+      const px=cx+Math.cos(a)*r, pz=cz+Math.sin(a)*r;
+      if(Math.abs(px)<90 && Math.abs(pz)<RUNWAY.len/2+90) continue;   // pas sur la piste
+      if(tallFrac && Math.random()<tallFrac){
+        const h=14+Math.random()*30; const b=new THREE.Mesh(new THREE.BoxGeometry(9+Math.random()*12,h,9+Math.random()*12), pick(concrete));
+        b.position.set(px,h/2,pz); g.add(b);
+      } else house(px,pz, 6+Math.random()*6, 6+Math.random()*6, 4+Math.random()*3.5, 2.4+Math.random()*2.2);
+    }
+    church(cx,cz);
+  }
+  town(-1500,1200, 620, 150, 0);        // Redon
+  town(650,-850, 240, 45, 0);           // Bains-sur-Oust (proche terrain)
+  town(5200,-5600, 1600, 300, 0.22);    // Rennes (grande, petits immeubles + cathedrale)
+  // hameaux disperses
+  for(let k=0;k<7;k++){ const a=Math.random()*Math.PI*2, d=2200+Math.random()*6000;
+    const hx=Math.cos(a)*d, hz=Math.sin(a)*d; town(hx,hz,110,8,0); }
+  scene.add(g);
+  // riviere (la Vilaine) : ruban sinueux passant pres de Redon, direction NO-SE
+  const shape=[];
+  for(let i=0;i<=14;i++){ const t=i/14; shape.push(new THREE.Vector3(-1500+Math.sin(t*4)*260 + (t-0.5)*600, 0.06, -3500+t*8000)); }
+  const curve=new THREE.CatmullRomCurve3(shape);
+  const rivGeo=new THREE.TubeGeometry(curve, 60, 60, 8, false);
+  const riv=new THREE.Mesh(rivGeo, new THREE.MeshLambertMaterial({color:0x3f6d93})); riv.scale.set(1,0.03,1); riv.position.y=0.3; scene.add(riv);
+})();
+
+// ---- nuages ----
+(function clouds(){
+  const texC=document.createElement('canvas'); texC.width=texC.height=128; const cx=texC.getContext('2d');
+  const grd=cx.createRadialGradient(64,64,6,64,64,60); grd.addColorStop(0,'rgba(255,255,255,.95)'); grd.addColorStop(1,'rgba(255,255,255,0)');
+  cx.fillStyle=grd; cx.fillRect(0,0,128,128);
+  const tex=new THREE.CanvasTexture(texC);
+  const mat=new THREE.SpriteMaterial({map:tex,transparent:true,opacity:.9,depthWrite:false});
+  for(let i=0;i<60;i++){ const s=new THREE.Sprite(mat); const sc=200+Math.random()*500;
+    s.scale.set(sc,sc*0.6,1);
+    s.position.set((Math.random()-0.5)*12000, 700+Math.random()*900, (Math.random()-0.5)*12000);
+    scene.add(s); }
+})();
+
+// ===================================================================
+//  AVION (modele externe low-poly P200)
+// ===================================================================
+const aircraft = new THREE.Group();
+scene.add(aircraft);
+(function buildAircraft(){
+  const white=new THREE.MeshLambertMaterial({color:0xf3f4f6});
+  const blue=new THREE.MeshLambertMaterial({color:0x213c74});
+  const dark=new THREE.MeshLambertMaterial({color:0x1a1c20});
+  const metal=new THREE.MeshLambertMaterial({color:0xcbcfd6});
+  const glass=new THREE.MeshLambertMaterial({color:0x172334,transparent:true,opacity:0.5,side:THREE.DoubleSide});
+
+  // ===== fuselage lisse (revolution), nez vers -Z =====
+  const prof=[[0.04,2.55],[0.15,2.40],[0.30,2.05],[0.40,1.5],[0.43,0.7],[0.43,-0.1],
+              [0.39,-0.85],[0.29,-1.6],[0.17,-2.25],[0.05,-2.55]];
+  const fus=new THREE.Mesh(new THREE.LatheGeometry(prof.map(p=>new THREE.Vector2(p[0],p[1])),28), white);
+  fus.rotation.x=-Math.PI/2; aircraft.add(fus);
+  window.__extHide=[fus];
+
+  // ===== verriere bulle teintee (teardrop) + cadre pare-brise =====
+  const canopy=new THREE.Mesh(new THREE.SphereGeometry(0.45,22,16,0,Math.PI*2,0,Math.PI*0.60), glass);
+  canopy.scale.set(0.92,0.92,1.95); canopy.position.set(0,0.33,-0.12); aircraft.add(canopy);
+  const wsFrame=new THREE.Mesh(new THREE.TorusGeometry(0.40,0.02,8,22,Math.PI), white);
+  wsFrame.position.set(0,0.30,-0.70); wsFrame.rotation.z=Math.PI; wsFrame.rotation.x=-1.15; aircraft.add(wsFrame);
+
+  // ===== aile basse effilee, saumons arrondis, diedre =====
+  function wingHalf(sgn){
+    const g=new THREE.Group();
+    const inner=new THREE.Mesh(new THREE.BoxGeometry(2.1,0.12,1.5), white); inner.position.set(sgn*1.05,0,0.0); g.add(inner);
+    const outer=new THREE.Mesh(new THREE.BoxGeometry(1.7,0.09,1.05), white); outer.position.set(sgn*2.95,0.035,0.12); g.add(outer);
+    // saumon arrondi
+    const tip=new THREE.Mesh(new THREE.SphereGeometry(0.55,14,10), white); tip.scale.set(0.3,0.16,0.56); tip.position.set(sgn*3.85,0.045,0.14); g.add(tip);
+    // accent bleu en bout d'aile
+    const acc=new THREE.Mesh(new THREE.BoxGeometry(0.28,0.1,0.95), blue); acc.position.set(sgn*3.78,0.055,0.12); g.add(acc);
+    // feu de position
+    const nav=new THREE.Mesh(new THREE.SphereGeometry(0.04,8,6), new THREE.MeshBasicMaterial({color:sgn<0?0xff3030:0x30ff40}));
+    nav.position.set(sgn*4.05,0.055,-0.25); g.add(nav);
+    // volet + aileron (bord de fuite)
+    const te=new THREE.Mesh(new THREE.BoxGeometry(3.6,0.05,0.3), new THREE.MeshLambertMaterial({color:0xe2e4e9}));
+    te.position.set(sgn*2.0,0.0,0.72); g.add(te);
+    g.rotation.z=-sgn*0.05; return g;   // diedre
+  }
+  [wingHalf(-1),wingHalf(1)].forEach(w=>{ w.position.y=-0.17; w.position.z=0.2; aircraft.add(w); });
+  // conge aile-fuselage
+  const fillet=new THREE.Mesh(new THREE.BoxGeometry(0.9,0.3,1.7), white); fillet.position.set(0,-0.08,0.2); aircraft.add(fillet);
+
+  // ===== empennage : derive en fleche a sommet arrondi + stabilisateur =====
+  const fin=new THREE.Mesh(new THREE.BoxGeometry(0.07,0.95,0.85), white); fin.position.set(0,0.52,2.3); fin.rotation.x=0.30; aircraft.add(fin);
+  const finTop=new THREE.Mesh(new THREE.SphereGeometry(0.5,12,8), white); finTop.scale.set(0.14,0.5,0.42); finTop.position.set(0,0.98,2.48); aircraft.add(finTop);
+  const rudder=new THREE.Mesh(new THREE.BoxGeometry(0.06,0.9,0.26), metal); rudder.position.set(0,0.52,2.74); rudder.rotation.x=0.30; aircraft.add(rudder);
+  const stab=new THREE.Mesh(new THREE.BoxGeometry(2.5,0.08,0.58), white); stab.position.set(0,0.10,2.45); aircraft.add(stab);
+  const stabTipL=new THREE.Mesh(new THREE.SphereGeometry(0.3,10,8), white); stabTipL.scale.set(0.5,0.26,1.0); stabTipL.position.set(-1.25,0.10,2.45); aircraft.add(stabTipL);
+  const stabTipR=stabTipL.clone(); stabTipR.position.x=1.25; aircraft.add(stabTipR);
+  const elev=new THREE.Mesh(new THREE.BoxGeometry(2.5,0.05,0.22), metal); elev.position.set(0,0.10,2.78); aircraft.add(elev);
+
+  // ===== livree : filet bleu + "Pioneer 200" (decal lateral) =====
+  function liveryTex(flip){
+    const c=document.createElement('canvas'); c.width=1024; c.height=256; const x=c.getContext('2d');
+    x.clearRect(0,0,1024,256); if(flip){ x.translate(1024,0); x.scale(-1,1); }
+    // swoosh bleu montant vers l'arriere (droite du canvas = arriere)
+    x.fillStyle='#213c74';
+    x.beginPath(); x.moveTo(60,170); x.bezierCurveTo(420,185,680,120,1024,92);
+    x.lineTo(1024,120); x.bezierCurveTo(680,150,420,210,60,196); x.closePath(); x.fill();
+    x.strokeStyle='#3156a0'; x.lineWidth=5; x.beginPath(); x.moveTo(60,205); x.bezierCurveTo(420,222,680,158,1024,130); x.stroke();
+    x.fillStyle='#213c74'; x.font='italic bold 40px Arial'; x.textAlign='left';
+    x.fillText('Pioneer 200', 150, 120);
+    return new THREE.CanvasTexture(c);
+  }
+  [[1,-Math.PI/2,false],[-1,Math.PI/2,true]].forEach(([sgn,ry,flip])=>{
+    const dec=new THREE.Mesh(new THREE.PlaneGeometry(4.2,1.05), new THREE.MeshBasicMaterial({map:liveryTex(flip),transparent:true}));
+    dec.position.set(sgn*0.44,0.08,0.25); dec.rotation.y=ry; aircraft.add(dec); window.__extHide.push(dec);
+  });
+  // immatriculation F-JYCU (arriere fuselage)
+  function regTex(){ const c=document.createElement('canvas'); c.width=256;c.height=64; const g2=c.getContext('2d');
+    g2.clearRect(0,0,256,64); g2.fillStyle='#20242b'; g2.font='bold 44px Arial'; g2.textAlign='center'; g2.textBaseline='middle'; g2.fillText('F-JYCU',128,34);
+    return new THREE.CanvasTexture(c); }
+  const regMat=new THREE.MeshBasicMaterial({map:regTex(),transparent:true});
+  [-1,1].forEach(s=>{ const r=new THREE.Mesh(new THREE.PlaneGeometry(1.3,0.33), regMat);
+    r.position.set(s*0.34,0.30,1.65); r.rotation.y=s*Math.PI/2; aircraft.add(r); window.__extHide.push(r); });
+
+  // ===== train tricycle carene (spats) =====
+  function gear(x,y,z,legLen){
+    const leg=new THREE.Mesh(new THREE.BoxGeometry(0.07,legLen,0.14), metal); leg.position.set(x*0.92,y+legLen/2,z); aircraft.add(leg);
+    const tire=new THREE.Mesh(new THREE.CylinderGeometry(0.19,0.19,0.1,16), dark); tire.rotation.z=Math.PI/2; tire.position.set(x,y,z); aircraft.add(tire);
+    const spat=new THREE.Mesh(new THREE.SphereGeometry(0.26,16,12), white); spat.scale.set(0.62,0.95,1.9); spat.position.set(x,y+0.07,z-0.03); aircraft.add(spat);
+  }
+  gear(-1.15,-0.68,0.45,0.5); gear(1.15,-0.68,0.45,0.5); gear(0,-0.70,-1.75,0.55);
+
+  // ===== cone + helice =====
+  const spinner=new THREE.Mesh(new THREE.ConeGeometry(0.16,0.5,16), white); spinner.rotation.x=-Math.PI/2; spinner.position.z=-2.72; aircraft.add(spinner);
+  const spinBase=new THREE.Mesh(new THREE.CylinderGeometry(0.16,0.14,0.12,16), white); spinBase.rotation.x=Math.PI/2; spinBase.position.z=-2.5; aircraft.add(spinBase);
+  const prop=new THREE.Group();
+  [0,1].forEach(i=>{ const bl=new THREE.Mesh(new THREE.BoxGeometry(0.09,1.72,0.04), dark); bl.rotation.z=i*Math.PI; prop.add(bl); });
+  prop.position.z=-2.58; aircraft.add(prop);
+  const propDisc=new THREE.Mesh(new THREE.CircleGeometry(0.86,24), new THREE.MeshBasicMaterial({color:0x888888,transparent:true,opacity:0.0,side:THREE.DoubleSide}));
+  propDisc.position.z=-2.62; aircraft.add(propDisc);
+  window.__prop=prop; window.__propDisc=propDisc;
+
+  // ===== structure verriere (reperes en vue cockpit) =====
+  const frameM=new THREE.MeshLambertMaterial({color:0x20242c});
+  const tube=(x1,y1,z1,x2,y2,z2,rad)=>{ const a=new THREE.Vector3(x1,y1,z1),b=new THREE.Vector3(x2,y2,z2);
+    const len=a.distanceTo(b); const m=new THREE.Mesh(new THREE.CylinderGeometry(rad||0.02,rad||0.02,len,8),frameM);
+    m.position.copy(a).add(b).multiplyScalar(0.5); m.quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0), b.clone().sub(a).normalize()); aircraft.add(m);
+    window.__ckFrame=window.__ckFrame||[]; window.__ckFrame.push(m); };
+  // montants pare-brise : partent plus haut (ne mordent pas la planche)
+  tube(-0.46,0.62,-0.86, -0.40,0.86,-0.42, 0.018);
+  tube( 0.46,0.62,-0.86,  0.40,0.86,-0.42, 0.018);
+  tube(-0.40,0.86,-0.42, 0.40,0.86,-0.42, 0.02);   // arceau
+  // verriere laterale teintee (haut des cotes, degage devant et au niveau planche)
+  const glassM=new THREE.MeshLambertMaterial({color:0x9fb4c6,transparent:true,opacity:0.14,side:THREE.DoubleSide,depthWrite:false});
+  [-1,1].forEach(s=>{
+    const gl=new THREE.Mesh(new THREE.PlaneGeometry(0.8,0.42), glassM);
+    gl.position.set(s*0.5,0.56,-0.1); gl.rotation.y=s*Math.PI/2*0.92; gl.rotation.z=s*0.1;
+    aircraft.add(gl); window.__sideGlass=window.__sideGlass||[]; window.__sideGlass.push(gl);
+  });
+})();
+
+// ===================================================================
+//  ETAT DE VOL
+// ===================================================================
+const state = {
+  pos:new THREE.Vector3(),
+  vel:new THREE.Vector3(),
+  quat:new THREE.Quaternion(),
+  rpm:AC.rpmIdle, throttle:0.0, flaps:0, // 0,1,2
+  onGround:true, brakes:false,
+  alpha:0, ias:0, vs:0, gforce:1, slip:0,
+  wind:new THREE.Vector3(), windKmh:0,
+  ctl:{p:0,r:0,y:0},
+  headYaw:0, headPitch:0,
+  paused:false, crashed:false, propSpin:0,
+  // systemes (Lot 2)
+  sys:{ master:false, mag1:false, mag2:false, pump:false, choke:false, fuel:false,
+        starter:false, running:false, oilTemp:15, oilPress:0, cht:15,
+        parkBrake:true, navlts:false, phare:false, elt:'ARMED', trim:0, crankT:0, fuelL:45, rudderAuto:true },
+  // pannes (Lot 4)
+  fail:{ type:null, active:false, partial:0 },
+  // evaluation
+  ev:{ tracking:false, kind:null, t0:0, speedErr:0, samples:0, best:1e9, done:false }
+};
+const DEFROUND = { count:0 };
+const flapDefs=[{cl:0,cd:0,stall:AC.alphaStall,vs:AC.Vs1,name:'0'},
+                {cl:0.35,cd:0.012,stall:AC.alphaStall-0.03,vs:65,name:'1'},
+                {cl:0.75,cd:0.030,stall:AC.alphaStall-0.05,vs:AC.Vs0,name:'2'}];
+
+function setSystems(running){
+  const s=state.sys;
+  s.master=running; s.mag1=running; s.mag2=running; s.pump=running; s.fuel=running;
+  s.choke=false; s.starter=false; s.running=running; s.crankT=0;
+  s.oilTemp=running?85:15; s.cht=running?95:15; s.oilPress=running?3.0:0;
+  s.parkBrake=!running; s.navlts=running; s.phare=false; s.elt='ARMED'; s.trim=0; s.fuelL=45;
+}
+function resetFlight(inAir, cold){
+  const dir=headingToDir(RUNWAY.heading);
+  state.fail={type:null,active:false,partial:0};
+  state.ev={tracking:false,kind:null,t0:0,speedErr:0,samples:0,best:1e9,done:false};
+  if(inAir){
+    state.pos.copy(dir.clone().multiplyScalar(-3200)); state.pos.y=350;
+    state.vel.copy(dir.clone().multiplyScalar(150*KMH));
+    const q=new THREE.Quaternion(); q.setFromUnitVectors(new THREE.Vector3(0,0,-1),dir); state.quat.copy(q);
+    state.throttle=0.55; state.flaps=0; state.onGround=false;
+    setSystems(true); state.rpm=4300;
+  } else {
+    const start=dir.clone().multiplyScalar(-RUNWAY.len/2+40);
+    state.pos.set(start.x, AC.gearHeight, start.z);
+    state.vel.set(0,0,0);
+    const q=new THREE.Quaternion(); q.setFromUnitVectors(new THREE.Vector3(0,0,-1),dir); state.quat.copy(q);
+    state.throttle=0; state.flaps=0; state.onGround=true;
+    setSystems(!cold); state.rpm=cold?0:AC.rpmIdle;
+  }
+  state.ctl={p:0,r:0,y:0}; state.headYaw=0; state.headPitch=0; state.para=false;
+  state.crashed=false; state.paused=false;
+  if(window.syncPanels) window.syncPanels();
+}
+
+// ===================================================================
+//  ENTREES
+// ===================================================================
+const input={ pitch:0, roll:0, yaw:0, throttleUp:false, throttleDn:false };
+const keys={};
+addEventListener('keydown',e=>{ keys[e.code]=true;
+  if(['ArrowUp','ArrowDown','ArrowLeft','ArrowRight','Space'].includes(e.code)) e.preventDefault();
+  if(e.code==='KeyV') toggleView();
+  if(e.code==='KeyR') resetFlight(false);
+  if(e.code==='KeyP') state.paused=!state.paused;
+  if(e.code==='KeyC') toggleChecklist();
+  if(e.code==='KeyF') setFlaps(state.flaps+1);
+  if(e.code==='KeyG') setFlaps(state.flaps-1);
+  if(e.code==='Comma'){ state.sys.trim=Math.max(-8,state.sys.trim-1); if(window.syncPanels) syncPanels(); }
+  if(e.code==='Period'){ state.sys.trim=Math.min(4,state.sys.trim+1); if(window.syncPanels) syncPanels(); }
+  if(e.code==='Space'){ state.headYaw=0; state.headPitch=0; }
+});
+addEventListener('keyup',e=>{ keys[e.code]=false; });
+
+let tiltEnabled=false, tiltBase=null;
+addEventListener('deviceorientation',e=>{
+  if(!tiltEnabled || e.beta==null) return;
+  if(!tiltBase) tiltBase={beta:e.beta,gamma:e.gamma};
+  input.pitch = THREE.MathUtils.clamp((e.beta - tiltBase.beta)/22,-1,1);  // incliner vers soi = cabrer
+  input.roll  = THREE.MathUtils.clamp((e.gamma - tiltBase.gamma)/30,-1,1);
+});
+
+// joystick tactile
+(function joystick(){
+  const joy=document.getElementById('joy'), knob=document.getElementById('joyk');
+  let id=null, cx=0, cy=0, R=65;
+  function start(x,y,pid){ id=pid; const r=joy.getBoundingClientRect(); cx=r.left+r.width/2; cy=r.top+r.height/2; move(x,y); }
+  function move(x,y){ let dx=x-cx, dy=y-cy; const d=Math.hypot(dx,dy); if(d>R){ dx*=R/d; dy*=R/d; }
+    knob.style.transform=`translate(${dx}px,${dy}px)`;
+    if(!tiltEnabled){ input.roll=THREE.MathUtils.clamp(dx/R,-1,1); input.pitch=THREE.MathUtils.clamp(dy/R,-1,1); } }  // vers le bas = cabrer (comme un manche)
+  function end(){ id=null; knob.style.transform='translate(0,0)'; if(!tiltEnabled){ input.roll=0; input.pitch=0; } }
+  joy.addEventListener('touchstart',e=>{ const t=e.changedTouches[0]; start(t.clientX,t.clientY,t.identifier); e.preventDefault(); },{passive:false});
+  joy.addEventListener('touchmove',e=>{ for(const t of e.changedTouches) if(t.identifier===id) move(t.clientX,t.clientY); e.preventDefault(); },{passive:false});
+  joy.addEventListener('touchend',e=>{ for(const t of e.changedTouches) if(t.identifier===id) end(); },{passive:false});
+  joy.addEventListener('mousedown',e=>start(e.clientX,e.clientY,'m'));
+  addEventListener('mousemove',e=>{ if(id==='m') move(e.clientX,e.clientY); });
+  addEventListener('mouseup',()=>{ if(id==='m') end(); });
+})();
+
+// manette des gaz tactile
+(function throttleCtl(){
+  const thr=document.getElementById('thr'), fill=document.getElementById('thrfill');
+  let id=null;
+  const pct=document.getElementById('thrpct');
+  function set(y){ const r=thr.getBoundingClientRect(); let v=1-(y-r.top)/r.height; v=THREE.MathUtils.clamp(v,0,1);
+    state.throttle=v; fill.style.height=(v*100)+'%'; if(pct) pct.textContent=Math.round(v*100)+'%'; }
+  thr.addEventListener('touchstart',e=>{ id=e.changedTouches[0].identifier; set(e.changedTouches[0].clientY); e.preventDefault(); },{passive:false});
+  thr.addEventListener('touchmove',e=>{ for(const t of e.changedTouches) if(t.identifier===id) set(t.clientY); e.preventDefault(); },{passive:false});
+  thr.addEventListener('touchend',e=>{ id=null; });
+  thr.addEventListener('mousedown',e=>{ id='m'; set(e.clientY); });
+  addEventListener('mousemove',e=>{ if(id==='m') set(e.clientY); });
+  addEventListener('mouseup',()=>{ if(id==='m') id=null; });
+})();
+
+// palonnier tactile (barre horizontale) -> input.yaw, revient au centre
+(function rudderCtl(){
+  const rud=document.getElementById('rudder'), knob=document.getElementById('rudknob'); if(!rud) return;
+  let id=null, cx=0, R=90;
+  function set(x){ let dx=x-cx; dx=THREE.MathUtils.clamp(dx,-R,R); knob.style.transform='translateX('+dx+'px)'; input.yaw=THREE.MathUtils.clamp(dx/R,-1,1); }
+  function start(x,pid){ id=pid; const r=rud.getBoundingClientRect(); cx=r.left+r.width/2; set(x); }
+  function end(){ id=null; knob.style.transform='translateX(0)'; input.yaw=0; }
+  rud.addEventListener('touchstart',e=>{ const t=e.changedTouches[0]; start(t.clientX,t.identifier); e.preventDefault(); },{passive:false});
+  rud.addEventListener('touchmove',e=>{ for(const t of e.changedTouches) if(t.identifier===id) set(t.clientX); e.preventDefault(); },{passive:false});
+  rud.addEventListener('touchend',e=>{ for(const t of e.changedTouches) if(t.identifier===id) end(); },{passive:false});
+  rud.addEventListener('mousedown',e=>start(e.clientX,'m'));
+  addEventListener('mousemove',e=>{ if(id==='m') set(e.clientX); });
+  addEventListener('mouseup',()=>{ if(id==='m') end(); });
+})();
+(function(){ const b=document.getElementById('bRud'); if(!b) return;
+  b.onclick=()=>{ state.sys.rudderAuto=!state.sys.rudderAuto; updateCtlLabels(); };
+})();
+document.getElementById('bFlapD').onclick=()=>{ setFlaps(state.flaps+1); updateCtlLabels(); };
+document.getElementById('bFlapU').onclick=()=>{ setFlaps(state.flaps-1); updateCtlLabels(); };
+function setTrim(n){ state.sys.trim=THREE.MathUtils.clamp(n,-8,4); if(window.syncPanels) syncPanels(); updateCtlLabels(); }
+document.getElementById('bTrimU').onclick=()=>setTrim(state.sys.trim+1);   // cabre (nez vers le haut)
+document.getElementById('bTrimD').onclick=()=>setTrim(state.sys.trim-1);   // pique
+function updateCtlLabels(){
+  const fi=document.getElementById('flapInfo'); if(fi) fi.textContent='('+flapDefs[state.flaps].name+')';
+  const ti=document.getElementById('bTrimInfo'); if(ti) ti.textContent=(state.sys.trim>0?'+':'')+state.sys.trim+' d';
+  const pk=document.getElementById('parkInfo'); if(pk) pk.textContent=state.sys.parkBrake?'SERRÉ':'LÂCHÉ';
+  const pb=document.getElementById('bPark'); if(pb) pb.classList.toggle('on', state.sys.parkBrake);
+  const ri=document.getElementById('rudInfo'); if(ri) ri.textContent=state.sys.rudderAuto?'Auto':'Manuel';
+  const rb=document.getElementById('bRud'); if(rb) rb.classList.toggle('manual', !state.sys.rudderAuto);
+  // palonnier : toujours visible en mobile ; sur PC visible en manuel (clavier Q/E suffit en auto)
+  const rud=document.getElementById('rudder');
+  if(rud){ const show = document.body.classList.contains('mobile') || !state.sys.rudderAuto;
+    rud.style.display = show?'block':'none'; rud.style.opacity = state.sys.rudderAuto?'0.7':'0.92'; }
+}
+(function(){ const pb=document.getElementById('bPark'); if(pb) pb.onclick=()=>{ state.sys.parkBrake=!state.sys.parkBrake; if(window.syncPanels) syncPanels(); updateCtlLabels(); }; })();
+const bBrake=document.getElementById('bBrake');
+bBrake.addEventListener('touchstart',e=>{state.brakes=true;e.preventDefault();},{passive:false});
+bBrake.addEventListener('touchend',()=>{state.brakes=false;});
+bBrake.addEventListener('mousedown',()=>state.brakes=true);
+bBrake.addEventListener('mouseup',()=>state.brakes=false);
+
+function setFlaps(n){ state.flaps=THREE.MathUtils.clamp(n,0,2); }
+
+// ===================================================================
+//  VUES
+// ===================================================================
+let viewMode=0; // 0 cockpit, 1 chase, 2 tour externe
+function toggleView(){ viewMode=(viewMode+1)%3; if(viewMode!==0){ state.headYaw=0; state.headPitch=0; } }
+document.getElementById('bView').onclick=toggleView;
+document.getElementById('bReset').onclick=()=>resetFlight(false);
+
+// ---- Vue cockpit : MAINTENIR + GLISSER = regarder (toutes directions) ; CLIC SIMPLE = actionner ----
+const raycaster=new THREE.Raycaster(), ptrV=new THREE.Vector2();
+let downPt=null;
+window.__clickMeshes=window.__clickMeshes||[];
+function registerClick(obj,act){ if(!obj)return; obj.traverse(o=>{ if(o.isMesh){ o.userData.act=act; window.__clickMeshes.push(o); } }); }
+function clampHead(){ state.headYaw=THREE.MathUtils.clamp(state.headYaw,-2.8,2.8); state.headPitch=THREE.MathUtils.clamp(state.headPitch,-1.5,1.35); }
+canvas.addEventListener('contextmenu',e=>e.preventDefault());
+canvas.addEventListener('pointerdown',e=>{
+  if(viewMode!==0||menuOpen) return;
+  downPt={x:e.clientX,y:e.clientY,lx:e.clientX,ly:e.clientY,t:performance.now(),id:e.pointerId,moved:0};
+  try{ canvas.setPointerCapture(e.pointerId); }catch(_){}
+});
+canvas.addEventListener('pointermove',e=>{
+  if(!downPt||e.pointerId!==downPt.id||viewMode!==0) return;
+  const dx=e.clientX-downPt.lx, dy=e.clientY-downPt.ly; downPt.lx=e.clientX; downPt.ly=e.clientY;
+  downPt.moved+=Math.abs(dx)+Math.abs(dy);
+  if(downPt.moved>8){ // c'est un glisser -> on regarde
+    state.headYaw   += dx*0.006;    // gauche / droite
+    state.headPitch -= dy*0.006;    // bas (souris vers le bas) / haut (souris vers le haut)
+    clampHead();
+  }
+});
+function endPtr(e){
+  const d=downPt; downPt=null;
+  if(!d||!e||e.pointerId!==d.id) return;
+  if(d.moved<8 && performance.now()-d.t<600) tryClick(e.clientX,e.clientY); // clic simple = actionner
+}
+canvas.addEventListener('pointerup',endPtr);
+canvas.addEventListener('pointercancel',()=>{ downPt=null; });
+
+function tryClick(cx,cy){
+  if(viewMode!==0) return;
+  const rect=canvas.getBoundingClientRect();
+  ptrV.x=((cx-rect.left)/rect.width)*2-1; ptrV.y=-((cy-rect.top)/rect.height)*2+1;
+  raycaster.setFromCamera(ptrV,camera);
+  if(window.__panelFace){ const h=raycaster.intersectObject(window.__panelFace,false)[0];
+    if(h&&h.uv){ panelClick(h.uv.x*1600,(1-h.uv.y)*720); return; } }
+  const h2=raycaster.intersectObjects(window.__clickMeshes,false)[0];
+  if(h2&&h2.object.userData.act) consoleAct(h2.object.userData.act);
+}
+function cycleMag(){ const s=state.sys; const st=(s.mag1?2:0)+(s.mag2?1:0); const n=(st+1)%4; s.mag1=!!(n&2); s.mag2=!!(n&1); syncPanels(); }
+function doStart(){ state.sys.starter=true; setTimeout(()=>{state.sys.starter=false;},1300); }
+function consoleAct(act){
+  if(act==='flap') setFlaps((state.flaps+1)%3);
+  else if(act==='park'){ state.sys.parkBrake=!state.sys.parkBrake; syncPanels(); }
+  else if(act==='choke'){ state.sys.choke=!state.sys.choke; syncPanels(); }
+  else if(act==='para'){ state.para=true; state.sys.running=false; }
+  else if(act==='throttleUp') state.throttle=Math.min(1,state.throttle+0.15);
+  else if(act==='throttleDn') state.throttle=Math.max(0,state.throttle-0.15);
+  else if(act==='trimUp'){ state.sys.trim=Math.min(4,state.sys.trim+1); syncPanels(); updateCtlLabels(); }
+  else if(act==='trimDn'){ state.sys.trim=Math.max(-8,state.sys.trim-1); syncPanels(); updateCtlLabels(); }
+}
+// zones cliquables de la planche (coords canvas 1600x720)
+function panelClick(px,py){
+  const s=state.sys;
+  // zoom GPS
+  const zr=window.__gpsZoomRects;
+  if(zr){ const hit=(r)=>px>=r[0]&&px<=r[0]+r[2]&&py>=r[1]&&py<=r[1]+r[3];
+    if(hit(zr.plus)){ gpsZoom(-1); return; } if(hit(zr.minus)){ gpsZoom(1); return; } }
+  if(px>=640&&px<=954&&py>=152&&py<=450){ openGpsBig(); return; }   // taper le GPS => carte plein ecran
+  if(px>=428&&px<=478&&py>=503&&py<=553){ s.master=!s.master; syncPanels(); return; }      // MASTER rouge
+  const tog=[['fuel',96],['pump',168],['phare',240],['navlts',312]];                          // 4 inters
+  for(const[k,x] of tog){ if(px>=x-4&&px<=x+30&&py>=505&&py<=560){ s[k]=!s[k]; syncPanels(); return; } }
+  if(Math.hypot(px-620,py-580)<44){ cycleMag(); return; }                                    // cle magnetos
+  if(px>=700&&px<=770&&py>=556&&py<=606){ doStart(); return; }                                // DEMARREUR
+}
+
+function updateCamera(dt){
+  const q=aircraft.quaternion;
+  if(viewMode===0){ // cockpit
+    // la tete reste ou on l'a mise (clic droit / glisser), recentrage avec Espace
+    // oeil pilote au-dessus de la planche (pour voir par-dessus le nez)
+    const eye=new THREE.Vector3(0,0.70,-0.30).applyQuaternion(q).add(aircraft.position);
+    camera.position.copy(eye);
+    const hy=state.headYaw, hp=state.headPitch;
+    const base=-0.14; // vue par defaut legerement plongeante vers la piste
+    const lookLocal=new THREE.Vector3(Math.sin(hy)*Math.cos(hp), Math.sin(hp)+base, -Math.cos(hy)*Math.cos(hp)).multiplyScalar(10);
+    const look=lookLocal.applyQuaternion(q).add(eye);
+    camera.up.set(0,1,0).applyQuaternion(q);
+    camera.lookAt(look);
+  } else if(viewMode===1){ // chase
+    const off=new THREE.Vector3(0,2.2,9).applyQuaternion(q).add(aircraft.position);
+    camera.position.lerp(off, 1-Math.pow(0.001,dt));
+    camera.up.set(0,1,0);
+    camera.lookAt(aircraft.position);
+  } else { // orbite fixe
+    const t=performance.now()*0.0002;
+    camera.position.set(aircraft.position.x+Math.cos(t)*16, aircraft.position.y+5, aircraft.position.z+Math.sin(t)*16);
+    camera.up.set(0,1,0); camera.lookAt(aircraft.position);
+  }
+}
+
+// ===================================================================
+//  CHECKLIST
+// ===================================================================
+// chaque item : [libelle, valeur, verif()] ; verif null = coche manuelle
+const checklist=[
+  ['Avant mise en route',[
+    ['Essence (robinet)','OUVERT',()=>state.sys.fuel],
+    ['Master','ON',()=>state.sys.master],
+    ['Balise ELT','ARMED',null],
+    ['Compensateur','NEUTRE',()=>state.sys.trim===0],
+  ]],
+  ['Mise en route',[
+    ['Frein de parc','SERRE',()=>state.sys.parkBrake],
+    ['Gaz','REDUIT',()=>state.throttle<0.15],
+    ['Magnetos 1 & 2','ON',()=>state.sys.mag1&&state.sys.mag2],
+    ['Pompe (Boost-P)','ON',()=>state.sys.pump],
+    ['Moteur','DEMARRE',()=>state.sys.running],
+  ]],
+  ['Point d\'attente',[
+    ['Temp. huile','50 C mini',()=>state.sys.oilTemp>=50],
+    ['Pression huile','DANS LE VERT',()=>state.sys.oilPress>=2],
+    ['Commandes','LIBRES',null],
+    ['Volets','1er cran',()=>state.flaps===1],
+  ]],
+  ['Avant decollage (ACHEVER)',[
+    ['Contact magnetos','ON',()=>state.sys.mag1&&state.sys.mag2],
+    ['Essence + Boost-P','ON',()=>state.sys.fuel&&state.sys.pump],
+    ['Volets','1er cran',()=>state.flaps===1],
+    ['Compensateur','NEUTRE',()=>state.sys.trim===0],
+    ['Frein de parc','DESSERRE',()=>!state.sys.parkBrake],
+    ['Phare','ON',()=>state.sys.phare],
+  ]],
+  ['Decollage / montee',[
+    ['Puissance','PLEIN GAZ',()=>state.throttle>0.9],
+    ['Rotation','80 km/h',()=>state.ias>=78],
+    ['300 ft : Pompe','OFF',()=>!state.sys.pump&&!state.onGround],
+    ['300 ft : Volets','0',()=>state.flaps===0&&!state.onGround],
+  ]],
+  ['Finale',[
+    ['Vitesse','100 km/h',()=>state.ias>=90&&state.ias<=115&&!state.onGround],
+    ['Volets','PLEIN VOLET',()=>state.flaps===2],
+    ['Phare + Pompe','ON',()=>state.sys.phare&&state.sys.pump],
+  ]],
+];
+const clTicks=new Set();
+const clId=(pi,ii)=>pi+'-'+ii;
+function itemOK(pi,ii){ const it=checklist[pi][1][ii]; return it[2]? !!it[2]() : clTicks.has(clId(pi,ii)); }
+function buildChecklist(){
+  const el=document.getElementById('cl');
+  let h='<h3>Checklists F-JYCU (auto)</h3><div class="clhint">Vert = fait. Les points gris a cocher sont manuels.</div>';
+  checklist.forEach((ph,pi)=>{ h+=`<div class="ph" data-ph="${pi}">${ph[0]} <span class="phc"></span></div>`;
+    ph[1].forEach((it,ii)=>{ const manual=!it[2];
+      h+=`<div class="item" data-id="${clId(pi,ii)}" data-manual="${manual?1:0}"><span class="dot"></span><span class="nm">${it[0]}</span><span class="v">${it[1]}</span></div>`; }); });
+  el.innerHTML=h;
+  el.querySelectorAll('.item[data-manual="1"]').forEach(node=>{ node.classList.add('man');
+    node.onclick=()=>{ const id=node.dataset.id; clTicks.has(id)?clTicks.delete(id):clTicks.add(id); updateChecklist(); }; });
+  updateChecklist();
+}
+function updateChecklist(){
+  const el=document.getElementById('cl'); if(!el||el.style.display==='none') return;
+  checklist.forEach((ph,pi)=>{ let done=0;
+    ph[1].forEach((it,ii)=>{ const ok=itemOK(pi,ii); if(ok)done++;
+      const node=el.querySelector('.item[data-id="'+clId(pi,ii)+'"]'); if(node) node.classList.toggle('ok',ok); });
+    const phc=el.querySelector('.ph[data-ph="'+pi+'"] .phc');
+    if(phc){ phc.textContent=done+'/'+ph[1].length; phc.className='phc'+(done===ph[1].length?' full':''); } });
+}
+buildChecklist();
+let clOpen=false;
+function toggleChecklist(){ clOpen=!clOpen;
+  ['cockpit','failpanel'].forEach(p=>document.getElementById(p).style.display='none');
+  document.getElementById('cl').style.display=clOpen?'block':'none'; if(clOpen) updateChecklist(); }
+document.getElementById('bChk').onclick=toggleChecklist;
+(function preaff(){ const pa=document.getElementById('pa'), bp=document.getElementById('bPre'), pc=document.getElementById('paClose');
+  const tog=()=>{ pa.style.display = pa.style.display==='block'?'none':'block'; };
+  if(bp) bp.onclick=tog; if(pc) pc.onclick=()=>pa.style.display='none'; })();
+
+// ===================================================================
+//  PANNEAUX COCKPIT / PANNES + EVALUATION (Lot 2 & Lot 4)
+// ===================================================================
+function syncPanels(){
+  const s=state.sys;
+  const set=(id,on)=>{ const e=document.getElementById(id); if(e) e.classList.toggle('on',!!on); };
+  set('swMaster',s.master); set('swMag1',s.mag1); set('swMag2',s.mag2);
+  set('swFuel',s.fuel); set('swPump',s.pump); set('swChoke',s.choke);
+  set('swPark',s.parkBrake); set('swNav',s.navlts); set('swPhare',s.phare);
+  const es=document.getElementById('engState');
+  if(es){ es.textContent=s.running?'MOTEUR EN MARCHE':'MOTEUR COUPE'; es.classList.toggle('on',s.running); }
+  const tv=document.getElementById('trimV'); if(tv) tv.textContent=(s.trim>0?'+':'')+s.trim.toFixed(0);
+}
+window.syncPanels=syncPanels;
+function toggleSw(id,key){ const e=document.getElementById(id); if(e) e.addEventListener('click',()=>{ state.sys[key]=!state.sys[key]; syncPanels(); }); }
+['swMaster:master','swMag1:mag1','swMag2:mag2','swFuel:fuel','swPump:pump','swChoke:choke','swPark:parkBrake','swNav:navlts','swPhare:phare']
+  .forEach(p=>{ const [id,k]=p.split(':'); toggleSw(id,k); });
+(function(){
+  const bs=document.getElementById('btnStarter');
+  const dn=e=>{ state.sys.starter=true; if(e&&e.cancelable)e.preventDefault(); };
+  const up=()=>{ state.sys.starter=false; };
+  bs.addEventListener('mousedown',dn); bs.addEventListener('mouseup',up); bs.addEventListener('mouseleave',up);
+  bs.addEventListener('touchstart',dn,{passive:false}); bs.addEventListener('touchend',up);
+})();
+document.getElementById('btnAuto').onclick=()=>{ setSystems(true); state.rpm=AC.rpmIdle; state.sys.parkBrake=false; syncPanels(); };
+
+function togglePanel(id){ const e=document.getElementById(id); const open=e.style.display==='block';
+  ['cl','cockpit','failpanel'].forEach(p=>{ const x=document.getElementById(p); if(x&&p!==id) x.style.display='none'; });
+  clOpen=false;
+  e.style.display=open?'none':'block'; if(id==='cockpit'&&!open) syncPanels(); }
+document.getElementById('bCockpit').onclick=()=>togglePanel('cockpit');
+document.getElementById('bFail').onclick=()=>togglePanel('failpanel');
+
+function startEval(kind){ state.ev={tracking:!!kind,kind:kind,t0:performance.now(),speedErr:0,samples:0,best:1e9,done:false}; }
+function failName(t){ return ({engine_takeoff:'PANNE MOTEUR AU DECOLLAGE',engine_flight:'PANNE MOTEUR EN VOL',partial:'PERTE PARTIELLE DE PUISSANCE',oil:'PRESSION HUILE',electrical:'PANNE ELECTRIQUE'})[t]||''; }
+function banner(txt){ state._banner=txt; state._bannerT=performance.now()+4500; }
+function triggerFail(type){
+  if(type==='clear'){ state.fail={type:null,active:false,partial:0}; startEval(null); banner(''); return; }
+  if(type==='random'){ const o=['engine_takeoff','engine_flight','partial','oil','electrical']; type=o[(Math.random()*o.length)|0]; }
+  state.fail={type:type,active:true,partial:1};
+  if(type==='engine_takeoff'||type==='engine_flight'){ state.sys.running=false; startEval('glide'); }
+  else if(type==='partial'){ startEval('glide'); }
+  else if(type==='oil'){ startEval('oil'); }
+  else startEval(null);
+  banner(failName(type)); togglePanel('failpanel');
+}
+document.querySelectorAll('#failpanel .fb').forEach(b=>b.onclick=()=>triggerFail(b.dataset.f));
+
+function showDebrief(title,score,lines){
+  document.getElementById('dTitle').textContent=title;
+  const sc=document.getElementById('dScore'); sc.textContent=score+' / 100';
+  sc.style.color=score>=80?'#7fe0a0':score>=55?'#ffd479':'#ff7a6a';
+  document.getElementById('dList').innerHTML=lines.map(l=>'<li>'+l+'</li>').join('');
+  document.getElementById('debrief').style.display='flex'; state.paused=true;
+}
+document.getElementById('dClose').onclick=()=>{ document.getElementById('debrief').style.display='none'; state.paused=false; last=performance.now(); };
+function landingDebrief(airVs){
+  const sink=Math.abs(airVs), ias=state.ias, bank=Math.abs(THREE.MathUtils.radToDeg(rollAngle()));
+  const dir=headingToDir(RUNWAY.heading);
+  const ph=new THREE.Vector3(state.pos.x,0,state.pos.z); const along=ph.dot(dir);
+  const lateral=ph.clone().sub(dir.clone().multiplyScalar(along)).length();
+  let score=100; const notes=[];
+  if(sink>600){ score-=40; notes.push('Touche dur ('+Math.round(sink)+' ft/min, viser moins de 300).'); }
+  else if(sink>300){ score-=15; notes.push('Touche un peu ferme ('+Math.round(sink)+' ft/min).'); }
+  else notes.push('Touche en douceur ('+Math.round(sink)+' ft/min).');
+  if(ias>120){ score-=20; notes.push('Vitesse elevee au touche ('+Math.round(ias)+' km/h).'); }
+  else if(ias<68){ score-=12; notes.push('Vitesse faible, proche du decrochage ('+Math.round(ias)+' km/h).'); }
+  else notes.push('Vitesse correcte au touche ('+Math.round(ias)+' km/h).');
+  if(bank>8){ score-=15; notes.push('Ailes non horizontales ('+Math.round(bank)+' deg).'); }
+  else notes.push('Ailes horizontales.');
+  if(lateral>15){ score-=12; notes.push('Ecarte de l\'axe (~'+Math.round(lateral)+' m).'); }
+  else notes.push('Dans l\'axe de piste.');
+  if(state.ev.kind==='glide'&&state.ev.samples>5){ const avg=state.ev.speedErr/state.ev.samples;
+    if(avg<9){ notes.push('Vitesse de plane bien tenue (cible 110 km/h).'); }
+    else { notes.push('Vitesse de plane irreguliere (ecart moyen '+Math.round(avg)+' km/h).'); score-=Math.min(20,avg); } }
+  score=Math.max(0,Math.round(score));
+  showDebrief(state.fail.active?'Debrief : gestion de panne + atterrissage':'Debrief atterrissage', score, notes);
+}
+
+// ===================================================================
+//  INSTRUMENTS (canvas 2D)
+// ===================================================================
+const gcan=document.getElementById('gauges'), gx=gcan.getContext('2d');
+function sizeGauges(){ const w=gcan.clientWidth, h=150; gcan.width=w*devicePixelRatio; gcan.height=h*devicePixelRatio;
+  gx.setTransform(devicePixelRatio,0,0,devicePixelRatio,0,0); }
+function roundGauge(ctx,cx,cy,r,val,min,max,label,unit,arcs,redline){
+  const s=r/40;
+  ctx.save(); ctx.textAlign='center';
+  ctx.fillStyle='#0d1322'; ctx.strokeStyle='#30456b'; ctx.lineWidth=2*s;
+  ctx.beginPath(); ctx.arc(cx,cy,r,0,Math.PI*2); ctx.fill(); ctx.stroke();
+  const a0=Math.PI*0.75, a1=Math.PI*2.25;
+  if(arcs) arcs.forEach(ar=>{ ctx.beginPath(); ctx.strokeStyle=ar[2]; ctx.lineWidth=4*s;
+    const st=a0+(a1-a0)*(ar[0]-min)/(max-min), e=a0+(a1-a0)*(ar[1]-min)/(max-min);
+    ctx.arc(cx,cy,r-5*s,st,e); ctx.stroke(); });
+  if(redline!=null){ const ra=a0+(a1-a0)*(redline-min)/(max-min);
+    ctx.beginPath(); ctx.strokeStyle='#ff4040'; ctx.lineWidth=3*s;
+    ctx.moveTo(cx+Math.cos(ra)*(r-9*s),cy+Math.sin(ra)*(r-9*s)); ctx.lineTo(cx+Math.cos(ra)*(r-1),cy+Math.sin(ra)*(r-1)); ctx.stroke(); }
+  ctx.strokeStyle='#6a86b5'; ctx.lineWidth=1.5*s;
+  for(let i=0;i<=8;i++){ const a=a0+(a1-a0)*i/8; ctx.beginPath();
+    ctx.moveTo(cx+Math.cos(a)*(r-3*s),cy+Math.sin(a)*(r-3*s)); ctx.lineTo(cx+Math.cos(a)*(r-8*s),cy+Math.sin(a)*(r-8*s)); ctx.stroke(); }
+  const t=THREE.MathUtils.clamp((val-min)/(max-min),0,1); const a=a0+(a1-a0)*t;
+  ctx.strokeStyle='#ffd479'; ctx.lineWidth=2.5*s; ctx.beginPath(); ctx.moveTo(cx,cy);
+  ctx.lineTo(cx+Math.cos(a)*(r-10*s),cy+Math.sin(a)*(r-10*s)); ctx.stroke();
+  ctx.fillStyle='#ffd479'; ctx.beginPath(); ctx.arc(cx,cy,2.5*s,0,7); ctx.fill();
+  ctx.fillStyle='#cdddf5'; ctx.font='bold '+(9*s)+'px sans-serif'; ctx.fillText(label,cx,cy+r-6*s);
+  ctx.fillStyle='#fff'; ctx.font='bold '+(13*s)+'px sans-serif'; ctx.fillText(Math.round(val)+'',cx,cy+6*s);
+  ctx.fillStyle='#7f98bf'; ctx.font=(7*s)+'px sans-serif'; ctx.fillText(unit,cx,cy+16*s);
+  ctx.restore();
+}
+// ---- tachymetre Rotax lisible, avec repaires de preaffichage ----
+function tachGauge(ctx,cx,cy,r,rpm){
+  const a0=Math.PI*0.75, a1=Math.PI*2.25, min=0, max=6000;
+  const ang=v=>a0+(a1-a0)*THREE.MathUtils.clamp((v-min)/(max-min),0,1);
+  ctx.save(); ctx.textAlign='center';
+  // fond
+  ctx.fillStyle='#0c1220'; ctx.strokeStyle='#30456b'; ctx.lineWidth=3;
+  ctx.beginPath(); ctx.arc(cx,cy,r,0,7); ctx.fill(); ctx.stroke();
+  // arcs : vert zone normale, jaune haut, rouge redline
+  const arc=(v0,v1,col,wd)=>{ ctx.beginPath(); ctx.strokeStyle=col; ctx.lineWidth=wd; ctx.arc(cx,cy,r-7,ang(v0),ang(v1)); ctx.stroke(); };
+  arc(1400,5000,'#2faf4f',6); arc(5000,5500,'#e8c020',6); arc(5500,6000,'#ff4040',6);
+  // graduations 0..6 (x1000)
+  ctx.strokeStyle='#9fb6da'; ctx.fillStyle='#cdddf5'; ctx.font='bold 15px sans-serif';
+  for(let k=0;k<=6;k++){ const a=ang(k*1000);
+    ctx.lineWidth=2.5; ctx.beginPath();
+    ctx.moveTo(cx+Math.cos(a)*(r-6),cy+Math.sin(a)*(r-6)); ctx.lineTo(cx+Math.cos(a)*(r-16),cy+Math.sin(a)*(r-16)); ctx.stroke();
+    ctx.fillText(k,cx+Math.cos(a)*(r-28),cy+Math.sin(a)*(r-28)+5); }
+  for(let k=0;k<12;k++){ if(k%2===0)continue; const a=ang(k*500);
+    ctx.lineWidth=1.3; ctx.beginPath();
+    ctx.moveTo(cx+Math.cos(a)*(r-6),cy+Math.sin(a)*(r-6)); ctx.lineTo(cx+Math.cos(a)*(r-12),cy+Math.sin(a)*(r-12)); ctx.stroke(); }
+  // repaires preaffichage (bugs colores sur le pourtour)
+  const bugs=[[3500,'D','#6fd0ff'],[3900,'A','#ffd479'],[4300,'L','#ff9a6a'],[4500,'C','#8fe0a8']];
+  bugs.forEach(b=>{ const a=ang(b[0]); const ox=Math.cos(a), oy=Math.sin(a);
+    ctx.fillStyle=b[2]; ctx.beginPath();
+    ctx.moveTo(cx+ox*(r-1),cy+oy*(r-1));
+    ctx.lineTo(cx+ox*(r+7)-oy*4,cy+oy*(r+7)+ox*4);
+    ctx.lineTo(cx+ox*(r+7)+oy*4,cy+oy*(r+7)-ox*4); ctx.closePath(); ctx.fill();
+    ctx.font='bold 10px sans-serif'; ctx.fillText(b[1],cx+ox*(r+15),cy+oy*(r+15)+3); });
+  // 'RPM x1000' + unite
+  ctx.fillStyle='#7f98bf'; ctx.font='10px sans-serif'; ctx.fillText('RPM x1000',cx,cy-r*0.34);
+  // lecture numerique
+  ctx.fillStyle='#0a0d14'; rr(ctx,cx-34,cy+r*0.30-16,68,26,5); ctx.fill(); ctx.strokeStyle='#2a3550'; ctx.lineWidth=1.5; ctx.stroke();
+  ctx.fillStyle='#7cf0b0'; ctx.font='bold 20px monospace'; ctx.fillText(Math.round(rpm),cx,cy+r*0.30+4);
+  // aiguille
+  const a=ang(rpm);
+  ctx.strokeStyle='#ffd479'; ctx.lineWidth=3.5; ctx.beginPath(); ctx.moveTo(cx-Math.cos(a)*8,cy-Math.sin(a)*8);
+  ctx.lineTo(cx+Math.cos(a)*(r-16),cy+Math.sin(a)*(r-16)); ctx.stroke();
+  ctx.fillStyle='#ffd479'; ctx.beginPath(); ctx.arc(cx,cy,5,0,7); ctx.fill();
+  ctx.fillStyle='#cdddf5'; ctx.font='bold 13px sans-serif'; ctx.fillText('COMPTE-TOURS',cx,cy+r-8);
+  ctx.restore();
+}
+// assiette en doigts (capot sous l'horizon) : cale sur les paliers de preaffichage
+function assietteDoigts(){ return Math.round((THREE.MathUtils.radToDeg(pitchAngle())-DOIGT0)/DOIGTK); }
+function attitude(ctx,cx,cy,r,pitchDeg,rollDeg){
+  const s=r/40, ppd=2.2*s;
+  ctx.save(); ctx.beginPath(); ctx.arc(cx,cy,r,0,7); ctx.clip();
+  ctx.translate(cx,cy); ctx.rotate(-rollDeg*Math.PI/180);
+  const ph=pitchDeg*ppd;
+  ctx.fillStyle='#4a90d9'; ctx.fillRect(-r*2,-r*2,r*4,r*2+ph);
+  ctx.fillStyle='#7a5a37'; ctx.fillRect(-r*2,ph,r*4,r*2);
+  ctx.strokeStyle='#fff'; ctx.lineWidth=1.4*s; ctx.beginPath(); ctx.moveTo(-r,ph); ctx.lineTo(r,ph); ctx.stroke();
+  ctx.strokeStyle='rgba(255,255,255,.7)'; ctx.lineWidth=1*s;
+  for(let p=-30;p<=30;p+=10){ if(p===0)continue; const y=ph+p*ppd; const w=p%20===0?r*0.5:r*0.28;
+    ctx.beginPath(); ctx.moveTo(-w,y); ctx.lineTo(w,y); ctx.stroke(); }
+  ctx.restore();
+  ctx.save(); ctx.textAlign='center'; ctx.strokeStyle='#ffd479'; ctx.lineWidth=2.5*s;
+  ctx.beginPath(); ctx.moveTo(cx-18*s,cy); ctx.lineTo(cx-6*s,cy); ctx.moveTo(cx+6*s,cy); ctx.lineTo(cx+18*s,cy);
+  ctx.moveTo(cx,cy-6*s); ctx.lineTo(cx,cy); ctx.stroke();
+  ctx.strokeStyle='#30456b'; ctx.lineWidth=2*s; ctx.beginPath(); ctx.arc(cx,cy,r,0,7); ctx.stroke();
+  ctx.fillStyle='#cdddf5'; ctx.font='bold '+(9*s)+'px sans-serif'; ctx.fillText('HORIZON',cx,cy+r-6*s);
+  ctx.restore();
+}
+function ball(ctx,cx,cy,slip,s){
+  s=s||1;
+  ctx.save(); ctx.textAlign='center'; ctx.fillStyle='#0d1322'; ctx.strokeStyle='#30456b'; ctx.lineWidth=2*s;
+  ctx.beginPath(); ctx.roundRect(cx-34*s,cy-10*s,68*s,20*s,10*s); ctx.fill(); ctx.stroke();
+  ctx.strokeStyle='#6a86b5'; ctx.beginPath(); ctx.moveTo(cx-8*s,cy-10*s);ctx.lineTo(cx-8*s,cy+10*s);ctx.moveTo(cx+8*s,cy-10*s);ctx.lineTo(cx+8*s,cy+10*s); ctx.stroke();
+  const bx=cx+THREE.MathUtils.clamp(slip*60*s,-26*s,26*s);
+  ctx.fillStyle='#ffd479'; ctx.beginPath(); ctx.arc(bx,cy,6*s,0,7); ctx.fill();
+  ctx.fillStyle='#8aa0c4'; ctx.font=(7*s)+'px sans-serif'; ctx.fillText('BILLE',cx,cy-13*s);
+  ctx.restore();
+}
+function drawGauges(){
+  const w=gcan.clientWidth, h=150;
+  gx.clearRect(0,0,w,h);
+  const r=40, y=66;
+  // repartition responsive
+  const positions=[70,170,270,370,470,570];
+  const n=w<620?5:6;
+  const gap=Math.min(100,(w-40)/n); let x=gap/2+10;
+  function nx(){ const v=x; x+=gap; return v; }
+  attitude(gx,nx(),y,r,THREE.MathUtils.radToDeg(pitchAngle()),THREE.MathUtils.radToDeg(rollAngle()));
+  roundGauge(gx,nx(),y,r,state.ias,0,260,'VITESSE','km/h',
+    [[65,110,'#eaeaea'],[110,165,'#2faf4f'],[165,240,'#e8c020'],[240,240,'#ff4040']],240);
+  roundGauge(gx,nx(),y,r,altFt(),0,6000,'ALTITUDE','ft',null,null);
+  roundGauge(gx,nx(),y,r,elecOn()?state.rpm:0,0,6000,'RPM','tr/min',[[1400,5500,'#2faf4f']],5800);
+  if(n>=6) roundGauge(gx,nx(),y,r, THREE.MathUtils.clamp(state.vs,-2000,2000),-2000,2000,'VARIO','ft/min',[[-200,200,'#2faf4f']],null);
+  roundGauge(gx,nx(),y,r,headingDeg(),0,360,'CAP','deg',null,null);
+  // bandeau bas : volets / gaz / huile
+  gx.fillStyle='#cdddf5'; gx.font='11px sans-serif'; gx.textAlign='left';
+  const oilT=Math.round(state.sys.oilTemp), oilP=state.sys.oilPress.toFixed(1);
+  const brk = state.sys.parkBrake?'  |  FREIN PARC':(state.brakes?'  |  FREINS':'');
+  gx.fillText('Volets '+flapDefs[state.flaps].name+'   |   Gaz '+Math.round(state.throttle*100)+'%   |   Huile '+oilT+'C / '+oilP+' bar'+brk, 12, 138);
+  ball(gx,w-60,132,state.slip,1);
+}
+
+// angles pour instruments
+function pitchAngle(){ const f=new THREE.Vector3(0,0,-1).applyQuaternion(state.quat); return Math.asin(THREE.MathUtils.clamp(f.y,-1,1)); }
+function rollAngle(){ const r=new THREE.Vector3(1,0,0).applyQuaternion(state.quat); return Math.atan2(r.y, new THREE.Vector3(0,1,0).applyQuaternion(state.quat).y); }
+function headingDeg(){ const f=new THREE.Vector3(0,0,-1).applyQuaternion(state.quat); let d=Math.atan2(f.x,-f.z)*180/Math.PI; return (d+360)%360; }
+
+// ===================================================================
+//  PLANCHE DE BORD 3D (instruments en volume, vue cockpit)
+// ===================================================================
+const panelCan=document.createElement('canvas'); panelCan.width=1600; panelCan.height=720;
+const pctx=panelCan.getContext('2d');
+let panelTex=new THREE.CanvasTexture(panelCan); panelTex.anisotropy=8;
+(function buildDash3D(){
+  const g=new THREE.Group();
+  // face instruments (texture fidele P200) - la texture fait office de planche
+  const face=new THREE.Mesh(new THREE.PlaneGeometry(1.30,0.528),
+    new THREE.MeshBasicMaterial({map:panelTex,side:THREE.DoubleSide,toneMapped:false}));
+  face.position.set(0,0.27,-0.93); face.rotation.x=-0.33; g.add(face);
+  // bandeau bas discret sous la planche (ferme le bas, bien en dessous des instruments)
+  const sill=new THREE.Mesh(new THREE.BoxGeometry(1.34,0.09,0.12), new THREE.MeshLambertMaterial({color:0x1b1d22}));
+  sill.position.set(0,0.035,-0.905); sill.rotation.x=-0.33; g.add(sill);
+  window.__panelFace=face;
+  window.__cockpitSurround=[sill];
+  aircraft.add(g);
+})();
+// ---- Console centrale et commandes (Lot cockpit) ----
+(function buildConsole(){
+  const grey=new THREE.MeshLambertMaterial({color:0x2d3038});
+  const dark=new THREE.MeshLambertMaterial({color:0x15171b});
+  const black=new THREE.MeshLambertMaterial({color:0x111214});
+  const orange=new THREE.MeshLambertMaterial({color:0xff7a00});
+  const red=new THREE.MeshLambertMaterial({color:0xcc2320});
+  const g=new THREE.Group();
+  // plancher + flancs clairs (pour ne pas avoir un trou noir en vue plongeante)
+  const floorM=new THREE.MeshLambertMaterial({color:0x3a3f47});
+  const floor=new THREE.Mesh(new THREE.BoxGeometry(1.1,0.04,1.1), floorM); floor.position.set(0,-0.34,-0.35); g.add(floor);
+  [-1,1].forEach(s=>{ const wall=new THREE.Mesh(new THREE.BoxGeometry(0.06,0.4,1.1), new THREE.MeshLambertMaterial({color:0x33373e}));
+    wall.position.set(s*0.55,-0.14,-0.35); g.add(wall); });
+  // deux sieges baquets facon P200
+  [-0.27,0.27].forEach(px=>{ const seat=new THREE.Mesh(new THREE.BoxGeometry(0.34,0.08,0.34), new THREE.MeshLambertMaterial({color:0x23262b}));
+    seat.position.set(px,-0.28,0.02); g.add(seat);
+    const back=new THREE.Mesh(new THREE.BoxGeometry(0.34,0.4,0.08), new THREE.MeshLambertMaterial({color:0x26292f}));
+    back.position.set(px,-0.08,0.2); back.rotation.x=-0.18; g.add(back); });
+  // tunnel console central
+  const tun=new THREE.Mesh(new THREE.BoxGeometry(0.26,0.13,0.78), grey); tun.position.set(0,-0.11,-0.5); g.add(tun);
+  const tunTop=new THREE.Mesh(new THREE.BoxGeometry(0.24,0.02,0.76), new THREE.MeshLambertMaterial({color:0x202329})); tunTop.position.set(0,-0.04,-0.5); g.add(tunTop);
+  // manette des gaz (gauche)
+  const thrG=new THREE.Group(); thrG.position.set(-0.1,-0.035,-0.76);
+  const thrRod=new THREE.Mesh(new THREE.CylinderGeometry(0.012,0.012,0.18), black); thrRod.position.y=0.09; thrG.add(thrRod);
+  const thrK=new THREE.Mesh(new THREE.SphereGeometry(0.03), black); thrK.position.y=0.18; thrG.add(thrK);
+  g.add(thrG); window.__thrG=thrG;
+  // levier de volets (centre) UP/DWN
+  const flapG=new THREE.Group(); flapG.position.set(0.02,-0.035,-0.56);
+  const flapRod=new THREE.Mesh(new THREE.CylinderGeometry(0.01,0.01,0.16), black); flapRod.position.y=0.08; flapG.add(flapRod);
+  const flapK=new THREE.Mesh(new THREE.SphereGeometry(0.026), new THREE.MeshLambertMaterial({color:0x33363c})); flapK.position.y=0.16; flapG.add(flapK);
+  g.add(flapG); window.__flapG=flapG;
+  // starter / choke
+  const choke=new THREE.Mesh(new THREE.CylinderGeometry(0.02,0.02,0.06), black); choke.rotation.x=Math.PI/2; choke.position.set(0.11,-0.02,-0.74); g.add(choke); window.__chokeMesh=choke;
+  // poignee parachute JUNKERS (orange, en T)
+  const para=new THREE.Group(); para.position.set(0.02,0.0,-0.62);
+  const paraStem=new THREE.Mesh(new THREE.CylinderGeometry(0.012,0.012,0.09), orange); paraStem.position.y=0.045; para.add(paraStem);
+  const paraBar=new THREE.Mesh(new THREE.CylinderGeometry(0.014,0.014,0.1), orange); paraBar.rotation.z=Math.PI/2; paraBar.position.y=0.09; para.add(paraBar);
+  g.add(para); window.__paraMesh=para;
+  // frein de parc (rouge, avant bas)
+  const parkG=new THREE.Group(); parkG.position.set(-0.02,-0.2,-0.36);
+  const parkRod=new THREE.Mesh(new THREE.CylinderGeometry(0.011,0.011,0.11), black); parkRod.position.y=0.055; parkG.add(parkRod);
+  const parkK=new THREE.Mesh(new THREE.BoxGeometry(0.055,0.035,0.035), red); parkK.position.y=0.11; parkG.add(parkK);
+  g.add(parkG); window.__parkG=parkG;
+  // deux manches (dual control)
+  function stick(px){ const sg=new THREE.Group(); sg.position.set(px,-0.3,-0.1);
+    const rod=new THREE.Mesh(new THREE.CylinderGeometry(0.018,0.022,0.44), new THREE.MeshLambertMaterial({color:0x1d1f24})); rod.position.y=0.22; sg.add(rod);
+    const grip=new THREE.Mesh(new THREE.CylinderGeometry(0.032,0.032,0.13), new THREE.MeshLambertMaterial({color:0x2e3036})); grip.position.y=0.45; sg.add(grip);
+    const btn=new THREE.Mesh(new THREE.CylinderGeometry(0.013,0.013,0.02), red); btn.position.set(0,0.52,0.028); btn.rotation.x=0.4; sg.add(btn);
+    g.add(sg); return sg; }
+  window.__stickL=stick(-0.27); window.__stickR=stick(0.27);
+  // bascule de trim (compensateur) cliquable : deux pads haut/bas
+  const trimG=new THREE.Group(); trimG.position.set(-0.19,-0.03,-0.66);
+  const trBase=new THREE.Mesh(new THREE.BoxGeometry(0.05,0.03,0.09), new THREE.MeshLambertMaterial({color:0x1a1c22})); trimG.add(trBase);
+  const trUp=new THREE.Mesh(new THREE.BoxGeometry(0.044,0.02,0.03), new THREE.MeshLambertMaterial({color:0x3b6ea8})); trUp.position.set(0,0.02,-0.03); trimG.add(trUp);
+  const trDn=new THREE.Mesh(new THREE.BoxGeometry(0.044,0.02,0.03), new THREE.MeshLambertMaterial({color:0x8a4a2a})); trDn.position.set(0,0.02,0.03); trimG.add(trDn);
+  g.add(trimG); window.__trimUp=trUp; window.__trimDn=trDn;
+
+  // ---- etiquettes devant les manettes ----
+  function makeLabel(txt,col){
+    const c=document.createElement('canvas'); c.width=256; c.height=72; const x=c.getContext('2d');
+    x.fillStyle='rgba(8,12,20,.8)'; const w=x.measureText?0:0;
+    x.font='bold 40px sans-serif'; x.textAlign='center'; x.textBaseline='middle';
+    const tw=x.measureText(txt).width+34;
+    x.fillStyle='rgba(8,12,22,.82)'; const rx=(256-tw)/2; x.beginPath();
+    x.roundRect(rx,10,tw,52,10); x.fill();
+    x.strokeStyle='rgba(150,180,230,.5)'; x.lineWidth=2; x.stroke();
+    x.fillStyle=col||'#e8f0ff'; x.fillText(txt,128,38);
+    const t=new THREE.CanvasTexture(c);
+    const sp=new THREE.Sprite(new THREE.SpriteMaterial({map:t,transparent:true,depthTest:false,depthWrite:false,toneMapped:false}));
+    sp.scale.set(0.16,0.045,1); sp.renderOrder=20; return sp;
+  }
+  const labels=[
+    ['GAZ','#8fe0a8',-0.1,0.055,-0.80],
+    ['TRIM','#9fc4ff',-0.19,0.035,-0.72],
+    ['VOLETS','#ffd479',0.02,0.06,-0.60],
+    ['STARTER','#cfe0ff',0.11,0.045,-0.80],
+    ['PARACHUTE','#ff9a6a',0.02,0.17,-0.60],
+    ['FREIN P.','#ff8a8a',-0.02,-0.07,-0.40],
+  ];
+  labels.forEach(l=>{ const sp=makeLabel(l[0],l[1]); sp.position.set(l[2],l[3],l[4]); g.add(sp);
+    window.__ckLabels=window.__ckLabels||[]; window.__ckLabels.push(sp); });
+
+  aircraft.add(g);
+  // commandes cliquables (clic souris)
+  registerClick(window.__flapG,'flap'); registerClick(window.__parkG,'park');
+  registerClick(window.__chokeMesh,'choke'); registerClick(window.__paraMesh,'para');
+  registerClick(window.__thrG,'throttleUp');
+  registerClick(window.__trimUp,'trimUp'); registerClick(window.__trimDn,'trimDn');
+})();
+// --- helpers de dessin planche ---
+function rr(ctx,x,y,w,h,r){ ctx.beginPath(); ctx.moveTo(x+r,y); ctx.arcTo(x+w,y,x+w,y+h,r); ctx.arcTo(x+w,y+h,x,y+h,r); ctx.arcTo(x,y+h,x,y,r); ctx.arcTo(x,y,x+w,y,r); ctx.closePath(); }
+function bluePanel(ctx,x,y,w,h){ ctx.fillStyle='#16243e'; rr(ctx,x,y,w,h,16); ctx.fill(); ctx.strokeStyle='#0a1222'; ctx.lineWidth=4; ctx.stroke();
+  ctx.fillStyle='#3a4c6b'; for(const[px,py] of [[x+12,y+12],[x+w-12,y+12],[x+12,y+h-12],[x+w-12,y+h-12]]){ ctx.beginPath(); ctx.arc(px,py,3.5,0,7); ctx.fill(); } }
+function efisDisplay(ctx,x,y,w,h){
+  ctx.save(); rr(ctx,x,y,w,h,8); ctx.clip();
+  const pitch=THREE.MathUtils.radToDeg(pitchAngle()), roll=THREE.MathUtils.radToDeg(rollAngle());
+  ctx.save(); ctx.translate(x+w/2,y+h/2); ctx.rotate(-roll*Math.PI/180);
+  const ph=pitch*3.2;
+  ctx.fillStyle='#2f8fd6'; ctx.fillRect(-w,-h*1.6,w*2,h*1.6+ph);
+  ctx.fillStyle='#8a5a2b'; ctx.fillRect(-w,ph,w*2,h*1.6);
+  ctx.strokeStyle='#fff'; ctx.lineWidth=2; ctx.beginPath(); ctx.moveTo(-w,ph); ctx.lineTo(w,ph); ctx.stroke();
+  ctx.strokeStyle='rgba(255,255,255,.8)'; ctx.lineWidth=1.5;
+  for(let p=-20;p<=20;p+=10){ if(!p)continue; const yy=ph+p*3.2; const ww=p%20===0?28:16;
+    ctx.beginPath(); ctx.moveTo(-ww,yy); ctx.lineTo(ww,yy); ctx.stroke(); }
+  ctx.restore();
+  // symbole avion
+  ctx.strokeStyle='#ffd21a'; ctx.lineWidth=3; ctx.beginPath();
+  ctx.moveTo(x+w/2-26,y+h/2); ctx.lineTo(x+w/2-8,y+h/2); ctx.moveTo(x+w/2+8,y+h/2); ctx.lineTo(x+w/2+26,y+h/2);
+  ctx.moveTo(x+w/2,y+h/2-8); ctx.lineTo(x+w/2,y+h/2); ctx.stroke();
+  // bandeaux vitesse/alt
+  ctx.fillStyle='rgba(0,0,0,.5)'; ctx.fillRect(x+4,y+h/2-18,42,36); ctx.fillRect(x+w-46,y+h/2-18,42,36);
+  ctx.fillStyle='#fff'; ctx.font='bold 20px sans-serif'; ctx.textAlign='center';
+  ctx.fillText(Math.round(state.ias),x+25,y+h/2+7); ctx.fillText(Math.round(altFt()),x+w-25,y+h/2+7);
+  // ---- bande de cap (heading tape) en bas ----
+  const fwdv=new THREE.Vector3(0,0,-1).applyQuaternion(state.quat);
+  const hdg=((Math.atan2(fwdv.x,-fwdv.z)*57.2958)+360)%360;
+  const ty=y+h-26, ppd=2.3, cxp=x+w/2;
+  ctx.fillStyle='#0a1420'; ctx.fillRect(x,ty,w,26);
+  ctx.save(); ctx.beginPath(); ctx.rect(x,ty,w,26); ctx.clip();
+  for(let d=-44; d<=44; d+=5){
+    const val=(Math.round(hdg/5)*5)+d, sx=cxp+(val-hdg)*ppd, v=((val%360)+360)%360, major=v%10===0;
+    ctx.strokeStyle='rgba(180,205,235,.65)'; ctx.lineWidth=1;
+    ctx.beginPath(); ctx.moveTo(sx,ty+2); ctx.lineTo(sx,ty+(major?9:5)); ctx.stroke();
+    if(v%30===0){ const lab=({0:'N',90:'E',180:'S',270:'O'})[v]||String(v/10);
+      ctx.fillStyle='#cdddf5'; ctx.font='bold 10px sans-serif'; ctx.textAlign='center'; ctx.fillText(lab,sx,ty+21); }
+  }
+  ctx.restore();
+  // pointeur + cap numerique au centre
+  ctx.fillStyle='#0a1420'; rr(ctx,cxp-20,ty-11,40,15,3); ctx.fill(); ctx.strokeStyle='#ffd479'; ctx.lineWidth=1.2; ctx.stroke();
+  ctx.fillStyle='#ffd479'; ctx.font='bold 13px sans-serif'; ctx.textAlign='center'; ctx.fillText(String(Math.round(hdg)).padStart(3,'0'),cxp,ty+0);
+  ctx.beginPath(); ctx.moveTo(cxp,ty+3); ctx.lineTo(cxp-5,ty-4); ctx.lineTo(cxp+5,ty-4); ctx.closePath(); ctx.fill();
+  ctx.restore();
+  // lecture ASSIETTE en doigts (preaffichage) - bandeau haut
+  const dg=assietteDoigts();
+  ctx.fillStyle='rgba(6,12,20,.78)'; rr(ctx,x+w/2-58,y+5,116,24,6); ctx.fill();
+  ctx.fillStyle='#ffd479'; ctx.font='bold 15px sans-serif'; ctx.textAlign='center';
+  ctx.fillText('ASSIETTE '+(dg>0?'+':'')+dg+' d',x+w/2,y+22);
+  ctx.strokeStyle='#060c14'; ctx.lineWidth=4; rr(ctx,x,y,w,h,8); ctx.stroke();
+  ctx.fillStyle='#8aa0c4'; ctx.font='11px sans-serif'; ctx.textAlign='left'; ctx.fillText('EFIS',x+6,y+16);
+}
+function lcdBox(ctx,x,y,w,h,title,l1,l2,brand){
+  ctx.fillStyle='#0b0e12'; rr(ctx,x,y,w,h,6); ctx.fill(); ctx.strokeStyle='#30343c'; ctx.lineWidth=2; ctx.stroke();
+  ctx.fillStyle='#0f2b22'; rr(ctx,x+8,y+20,w-16,h-44,4); ctx.fill();
+  ctx.fillStyle='#7cf0b0'; ctx.font='bold 22px monospace'; ctx.textAlign='left';
+  if(l1) ctx.fillText(l1,x+16,y+46); if(l2){ ctx.font='16px monospace'; ctx.fillStyle='#4fd08a'; ctx.fillText(l2,x+16,y+h-30); }
+  ctx.fillStyle='#9fb6da'; ctx.font='11px sans-serif'; ctx.fillText(title,x+8,y+14);
+  if(brand){ ctx.fillStyle='#c0c7d2'; ctx.font='italic 13px sans-serif'; ctx.textAlign='right'; ctx.fillText(brand,x+w-8,y+h-8); }
+}
+const GPS_RANGES=[1500,3000,6000,12000,24000];   // metres (hauteur affichee)
+let gpsRangeIdx=1;                               // defaut 3 km
+function gpsZoom(dir){ gpsRangeIdx=THREE.MathUtils.clamp(gpsRangeIdx+dir,0,GPS_RANGES.length-1); }
+function gpsMap(ctx,x,y,w,h){
+  ctx.fillStyle='#0a0c10'; rr(ctx,x,y,w,h,8); ctx.fill(); ctx.strokeStyle='#30343c'; ctx.lineWidth=3; ctx.stroke();
+  const cx=x+w/2, cy=y+h*0.58;                 // avion un peu bas pour voir devant
+  ctx.save(); rr(ctx,x+6,y+6,w-12,h-12,5); ctx.clip();
+  ctx.fillStyle='#223f28'; ctx.fillRect(x,y,w,h);
+  // cap (nord = -Z). heading-up : le nez pointe vers le haut
+  const fwd=new THREE.Vector3(0,0,-1).applyQuaternion(state.quat);
+  const hdg=Math.atan2(fwd.x,-fwd.z);          // rad, 0 = nord
+  const hx=Math.sin(hdg), hz=-Math.cos(hdg);   // direction cap
+  const rx=-hz, rz=hx;                          // direction droite
+  const RANGE=GPS_RANGES[gpsRangeIdx];          // metres affiches en hauteur (zoom)
+  const scale=(h-16)/RANGE;
+  const ax=state.pos.x, az=state.pos.z;
+  // projette un point monde -> ecran (cap en haut)
+  function P(X,Z){ const dX=X-ax, dZ=Z-az;
+    const f=dX*hx+dZ*hz, rr2=dX*rx+dZ*rz;
+    return [cx+rr2*scale, cy-f*scale]; }
+  // cercles de distance (adaptes au zoom)
+  ctx.strokeStyle='rgba(180,210,255,.18)'; ctx.lineWidth=1;
+  [RANGE/4,RANGE/2].forEach(d=>{ ctx.beginPath(); ctx.arc(cx,cy,d*scale,0,7); ctx.stroke(); });
+  // riviere (la Vilaine, approx)
+  ctx.strokeStyle='#2f6d93'; ctx.lineWidth=7; ctx.lineCap='round'; ctx.beginPath();
+  for(let i=0;i<=10;i++){ const t=i/10; const X=-1800+Math.sin(t*3)*220, Z=-4000+t*8000;
+    const p=P(X,Z); i?ctx.lineTo(p[0],p[1]):ctx.moveTo(p[0],p[1]); } ctx.stroke();
+  // piste 04/22 (centree origine, cap 45)
+  const RL=RUNWAY.len/2, rdir=headingToDir(RUNWAY.heading);
+  const a=P(rdir.x*RL,rdir.z*RL), b=P(-rdir.x*RL,-rdir.z*RL);
+  ctx.strokeStyle='#cfd3da'; ctx.lineWidth=5; ctx.beginPath(); ctx.moveTo(a[0],a[1]); ctx.lineTo(b[0],b[1]); ctx.stroke();
+  // lieux nommes (LFER, Redon, Rennes...) : point+nom si visible, sinon fleche au bord
+  PLACES.forEach(pl=>{
+    const p=P(pl.x,pl.z);
+    const field = pl.kind==='field';
+    const col = field?'#ffd479':(pl.kind==='city'?'#ffc0e0':'#9fe0ff');
+    const inside = p[0]>x+14 && p[0]<x+w-14 && p[1]>y+28 && p[1]<y+h-30;
+    if(inside){
+      ctx.fillStyle=col; ctx.beginPath();
+      if(field){ ctx.arc(p[0],p[1],3.5,0,7); } else { ctx.rect(p[0]-2.5,p[1]-2.5,5,5); }
+      ctx.fill();
+      ctx.fillStyle='#eef3fb'; ctx.font=(field?'bold 11px':'10px')+' sans-serif'; ctx.textAlign='left';
+      ctx.fillText(pl.name,p[0]+6,p[1]-4);
+    } else {
+      const ang=Math.atan2(p[1]-cy, p[0]-cx), ex=Math.cos(ang), ey=Math.sin(ang);
+      const tt=Math.min((w/2-18)/Math.max(Math.abs(ex),1e-3),(h/2-30)/Math.max(Math.abs(ey),1e-3));
+      const px=cx+ex*tt, py=cy+ey*tt;
+      ctx.save(); ctx.translate(px,py); ctx.rotate(ang);
+      ctx.fillStyle=col; ctx.beginPath(); ctx.moveTo(11,0); ctx.lineTo(-6,-7); ctx.lineTo(-6,7); ctx.closePath(); ctx.fill(); ctx.restore();
+      ctx.fillStyle=col; ctx.font='bold 10px sans-serif'; ctx.textAlign='center';
+      ctx.fillText(pl.name, px-ex*16, py-ey*12+3);
+    }
+  });
+  // symbole avion (fixe, pointe en haut)
+  ctx.fillStyle='#ffd21a'; ctx.strokeStyle='#5a4a00'; ctx.lineWidth=1;
+  ctx.beginPath(); ctx.moveTo(cx,cy-11); ctx.lineTo(cx+8,cy+9); ctx.lineTo(cx,cy+4); ctx.lineTo(cx-8,cy+9); ctx.closePath(); ctx.fill(); ctx.stroke();
+  ctx.restore();
+  // bandeaux lecture (hors clip)
+  const gsp=Math.round(Math.hypot(state.vel.x,state.vel.z)*3.6);
+  const distM=Math.hypot(ax,az); const brg=(Math.atan2(-ax,az)*57.2958+360)%360; // vers origine
+  const hdgDeg=((hdg*57.2958)+360)%360;
+  ctx.fillStyle='rgba(6,12,20,.82)'; ctx.fillRect(x+6,y+6,w-12,20);
+  ctx.fillStyle='#8fe0ff'; ctx.font='bold 12px sans-serif'; ctx.textAlign='left';
+  ctx.fillText('REDON LFER',x+12,y+20);
+  ctx.textAlign='right'; ctx.fillStyle='#cfe0ff';
+  ctx.fillText('GS '+gsp+' km/h',x+w-12,y+20);
+  ctx.fillStyle='rgba(6,12,20,.82)'; ctx.fillRect(x+6,y+h-24,w-12,18);
+  ctx.fillStyle='#cfe0ff'; ctx.font='11px sans-serif'; ctx.textAlign='left';
+  ctx.fillText('LFER '+(distM/1000).toFixed(1)+' km  Rv '+Math.round(brg).toString().padStart(3,'0')+'°',x+12,y+h-11);
+  ctx.textAlign='right'; ctx.fillText('CAP '+Math.round(hdgDeg).toString().padStart(3,'0')+'°',x+w-12,y+h-11);
+  // N (haut droit, oriente vers le nord vrai)
+  ctx.save(); ctx.translate(x+w-22,y+40); ctx.rotate(-hdg);
+  ctx.strokeStyle='#ff6a6a'; ctx.lineWidth=2; ctx.beginPath(); ctx.moveTo(0,8); ctx.lineTo(0,-8); ctx.stroke();
+  ctx.fillStyle='#ff6a6a'; ctx.beginPath(); ctx.moveTo(0,-11); ctx.lineTo(4,-4); ctx.lineTo(-4,-4); ctx.closePath(); ctx.fill(); ctx.restore();
+  ctx.fillStyle='#ff9a9a'; ctx.font='bold 10px sans-serif'; ctx.textAlign='center'; ctx.fillText('N',x+w-22,y+30);
+  // boutons ZOOM +/- (bord droit) - cliquables
+  function zbtn(bx,by,lbl){ ctx.fillStyle='rgba(20,30,52,.92)'; rr(ctx,bx-15,by-15,30,30,7); ctx.fill();
+    ctx.strokeStyle='rgba(150,180,230,.6)'; ctx.lineWidth=1.5; ctx.stroke();
+    ctx.fillStyle='#e8f0ff'; ctx.font='bold 20px sans-serif'; ctx.textAlign='center'; ctx.textBaseline='middle'; ctx.fillText(lbl,bx,by+1); ctx.textBaseline='alphabetic'; }
+  zbtn(x+w-24,y+h/2-20,'+'); zbtn(x+w-24,y+h/2+20,'\u2212');
+  window.__gpsZoomRects={plus:[x+w-24-15,y+h/2-20-15,30,30], minus:[x+w-24-15,y+h/2+20-15,30,30]};
+  // portee affichee
+  const R=GPS_RANGES[gpsRangeIdx];
+  ctx.fillStyle='rgba(6,12,20,.7)'; rr(ctx,x+10,y+h-46,58,18,5); ctx.fill();
+  ctx.fillStyle='#9fd0ff'; ctx.font='11px sans-serif'; ctx.textAlign='center'; ctx.fillText((R/1000)+' km',x+39,y+h-33);
+}
+function placardSpeeds(ctx,x,y,w,h){
+  ctx.fillStyle='#e9e6dc'; rr(ctx,x,y,w,h,4); ctx.fill(); ctx.strokeStyle='#888'; ctx.lineWidth=1.5; ctx.stroke();
+  ctx.fillStyle='#111'; ctx.textAlign='left'; ctx.font='bold 11px sans-serif'; ctx.fillText('P.MAX 450 KG',x+6,y+15);
+  ctx.font='10px sans-serif';
+  const L=[['Vstall','62'],['Vr','92'],['Vmax eff','110'],['Vmax','200'],['Vne','225']];
+  L.forEach((r,i)=>{ ctx.fillText(r[0],x+6,y+30+i*14); ctx.textAlign='right'; ctx.fillText(r[1]+' km/h',x+w-6,y+30+i*14); ctx.textAlign='left'; });
+}
+function toggle(ctx,x,y,on,label){
+  ctx.fillStyle='#8a8f98'; rr(ctx,x,y,18,34,4); ctx.fill(); ctx.strokeStyle='#3a3d44'; ctx.lineWidth=1.5; ctx.stroke();
+  ctx.fillStyle=on?'#cfd6df':'#5a5f68'; rr(ctx,x+3,on?y+3:y+17,12,14,3); ctx.fill();
+  if(label){ ctx.save(); ctx.translate(x+9,y-6); ctx.fillStyle='#cdddf5'; ctx.font='10px sans-serif'; ctx.textAlign='center'; ctx.fillText(label,0,0); ctx.restore(); }
+}
+function breaker(ctx,x,y,label,val){
+  ctx.fillStyle='#1a1c22'; ctx.beginPath(); ctx.arc(x,y,13,0,7); ctx.fill(); ctx.strokeStyle='#4a4f58'; ctx.lineWidth=2; ctx.stroke();
+  ctx.fillStyle='#c7ccd4'; ctx.font='bold 11px sans-serif'; ctx.textAlign='center'; ctx.fillText(val,x,y+4);
+  ctx.fillStyle='#9fb6da'; ctx.font='10px sans-serif'; ctx.fillText(label,x,y-20);
+}
+function magKey(ctx,x,y){
+  const s=state.sys; let pos='OFF';
+  if(s.starter) pos='START'; else if(s.mag1&&s.mag2) pos='BOTH'; else if(s.mag1) pos='L'; else if(s.mag2) pos='R';
+  ctx.fillStyle='#0e1014'; ctx.beginPath(); ctx.arc(x,y,34,0,7); ctx.fill(); ctx.strokeStyle='#4a4f58'; ctx.lineWidth=3; ctx.stroke();
+  const labels=[['OFF',-2.3],['R',-1.3],['L',-0.4],['BOTH',0.5],['START',1.5]];
+  ctx.font='10px sans-serif'; ctx.textAlign='center';
+  labels.forEach(l=>{ const a=l[1]; ctx.fillStyle=(l[0]===pos)?'#ffd479':'#8aa0c4';
+    ctx.fillText(l[0], x+Math.cos(a)*46, y+Math.sin(a)*46+3); });
+  const ai={'OFF':-2.3,'R':-1.3,'L':-0.4,'BOTH':0.5,'START':1.5}[pos];
+  ctx.strokeStyle='#ffd479'; ctx.lineWidth=4; ctx.beginPath(); ctx.moveTo(x,y); ctx.lineTo(x+Math.cos(ai)*26,y+Math.sin(ai)*26); ctx.stroke();
+  // temoins GEN / BATT
+  const g=elecOn()&&state.sys.running, bat=elecOn();
+  ctx.fillStyle=g?'#2faf4f':'#5a2020'; ctx.beginPath(); ctx.arc(x-20,y-48,7,0,7); ctx.fill();
+  ctx.fillStyle=bat?'#2faf4f':'#5a2020'; ctx.beginPath(); ctx.arc(x+20,y-48,7,0,7); ctx.fill();
+  ctx.fillStyle='#9fb6da'; ctx.font='10px sans-serif'; ctx.fillText('GEN',x-20,y-58); ctx.fillText('BATT',x+20,y-58);
+}
+function drawPanel3D(){
+  const W=1600,H=720, s=state.sys, power=elecOn();
+  pctx.fillStyle='#2a2d34'; pctx.fillRect(0,0,W,H);
+  // ----- 3 panneaux bleus -----
+  bluePanel(pctx,14,12,600,452);
+  bluePanel(pctx,628,12,340,452);
+  bluePanel(pctx,982,12,604,452);
+  // ===== PANNEAU GAUCHE =====
+  placardSpeeds(pctx,30,28,96,100);
+  roundGauge(pctx,250,120,92,state.ias,0,300,'AIRSPEED','km/h',[[65,110,'#eaeaea'],[110,165,'#2faf4f'],[165,240,'#e8c020'],[240,240,'#ff4040']],240);
+  efisDisplay(pctx,360,30,250,165);
+  tachGauge(pctx,108,312,76, power?state.rpm:0);
+  roundGauge(pctx,315,355,86,altFt(),0,6000,'ALT','ft',null,null);
+  roundGauge(pctx,500,355,80,THREE.MathUtils.clamp(state.vs,-2000,2000),-2000,2000,'VARIO','ft/min',[[-200,200,'#2faf4f']],null);
+  ball(pctx,250,270,state.slip,1.4);
+  // ===== PANNEAU CENTRE =====
+  pctx.fillStyle='#cdddf5'; pctx.font='bold 16px sans-serif'; pctx.textAlign='center'; pctx.fillText('F-JYCU',798,36);
+  lcdBox(pctx,640,46,152,96,'COM', power?'119.930':'---.---', '134.000','funke');
+  lcdBox(pctx,802,46,152,96,'XPDR', power?'7000':'----', 'ALT','ACS 7000');
+  gpsMap(pctx,640,152,314,298);
+  // ===== PANNEAU DROIT (moteur) =====
+  roundGauge(pctx,1075,128,82,s.oilTemp,0,150,'OIL TEMP','C',[[50,90,'#e8c020'],[90,110,'#2faf4f']],140);
+  roundGauge(pctx,1280,128,82,s.cht,0,150,'WATER TEMP','C',[[60,110,'#2faf4f']],140);
+  roundGauge(pctx,1475,128,70,s.fuelL,0,50,'FUEL','L',[[0,8,'#ff4040'],[8,50,'#2faf4f']],null);
+  roundGauge(pctx,1075,320,82,s.oilPress,0,10,'OIL PRESS','bar',[[2,5,'#2faf4f']],7);
+  roundGauge(pctx,1265,320,66,power?(s.running?13.8:12.4):0,8,16,'VOLT','V',[[12,15,'#2faf4f']],null);
+  // detecteur CO
+  pctx.fillStyle='#1d5fb0'; rr(pctx,1400,278,150,84,6); pctx.fill();
+  pctx.fillStyle='#fff'; pctx.font='bold 11px sans-serif'; pctx.textAlign='center'; pctx.fillText('CARBON MONOXIDE',1475,296);
+  pctx.fillStyle='#e9e6dc'; rr(pctx,1420,304,110,46,4); pctx.fill();
+  pctx.fillStyle='#2a7d3a'; pctx.font='bold 15px sans-serif'; pctx.fillText('CO : NORMAL',1475,332);
+  // ===== BAS GRIS : interrupteurs / cle / disjoncteurs (cliquables) =====
+  toggle(pctx,96,512,s.fuel,'ESSENCE'); toggle(pctx,168,512,s.pump,'POMPE'); toggle(pctx,240,512,s.phare,'PHARE'); toggle(pctx,312,512,s.navlts,'NAV');
+  // master rouge gardé (cliquable)
+  pctx.fillStyle=s.master?'#c43535':'#8a1c1c'; rr(pctx,430,505,48,48,6); pctx.fill(); pctx.strokeStyle='#e55'; pctx.lineWidth=2; pctx.stroke();
+  pctx.fillStyle=s.master?'#ffe08a':'#5a5f68'; rr(pctx,446,s.master?512:530,16,18,3); pctx.fill();
+  pctx.fillStyle='#f0c0c0'; pctx.font='bold 10px sans-serif'; pctx.textAlign='center'; pctx.fillText('MASTER',454,500);
+  // cle magnetos (cliquable : cycle OFF/R/L/BOTH)
+  magKey(pctx,620,580);
+  // bouton demarreur (cliquable, maintenir)
+  pctx.fillStyle=s.starter?'#7a5a20':'#2a3550'; rr(pctx,700,556,70,50,8); pctx.fill(); pctx.strokeStyle='#5a6b8a'; pctx.lineWidth=2; pctx.stroke();
+  pctx.fillStyle='#ffd479'; pctx.font='bold 13px sans-serif'; pctx.textAlign='center'; pctx.fillText('START',735,582);
+  pctx.fillStyle='#9fb6da'; pctx.font='9px sans-serif'; pctx.fillText('demarreur',735,598);
+  // disjoncteurs
+  const brk=[['BOOST-P','5'],['FLAP','5'],['RADIO','7½'],['LTS','10'],['SOCKET','5']];
+  brk.forEach((b,i)=>breaker(pctx,1060+i*110,560,b[0],b[1]));
+  // etat moteur / gaz
+  pctx.textAlign='left'; pctx.font='bold 15px sans-serif'; pctx.fillStyle=s.running?'#7fe0a0':'#ff8a6a';
+  pctx.fillText(s.running?'MOTEUR EN MARCHE':'MOTEUR COUPE',1060,640);
+  pctx.fillStyle='#cdddf5'; pctx.font='14px sans-serif';
+  pctx.fillText('Volets '+flapDefs[state.flaps].name+'   Gaz '+Math.round(state.throttle*100)+'%   Trim '+(state.sys.trim>0?'+':'')+state.sys.trim,1060,666);
+  panelTex.needsUpdate=true;
+}
+
+// ===================================================================
+//  MODELE DE VOL
+// ===================================================================
+function thrustAt(V){
+  if(!state.sys.running) return 0;
+  const thr = state.throttle * ((state.fail.active&&state.fail.type==='partial')?state.fail.partial:1);
+  // courbe de puissance calee sur les paliers de preaffichage :
+  // regimes partiels moins poussants (=> ~110 a 3900, ~160 a 4500), plein gaz inchange
+  const g = Math.max(0.08, 1.417*thr - 0.4115);
+  const p=AC.powerMax*g;
+  let T = V>8 ? AC.propEff*p/V : AC.thrustStatic*(0.30+0.70*thr);
+  return Math.min(T, AC.thrustStatic*(0.30+0.70*thr));
+}
+
+// ---- Moteur Rotax 912 : machine a etats (Lot 2) ----
+function updateEngine(dt){
+  const s=state.sys, f=state.fail;
+  const failedEngine = f.active && (f.type==='engine_takeoff'||f.type==='engine_flight');
+  const hasIgnition = (s.mag1||s.mag2) && !failedEngine;
+  const hasFuel = s.fuel && !(f.active && f.type==='fuel');
+  if(s.starter && !s.running){
+    if(s.master && hasIgnition && hasFuel){
+      s.crankT += dt;
+      state.rpm += (1900 - state.rpm)*Math.min(1,dt*3);
+      const needChoke = s.oilTemp < 25;
+      if(s.crankT>0.6 && (needChoke? s.choke : true)) s.running=true;
+    } else { state.rpm += (400 - state.rpm)*Math.min(1,dt*3); }
+  } else if(!s.starter){ s.crankT=0; }
+  if(s.running && (!hasIgnition || !hasFuel)) s.running=false;
+  if(s.running){
+    const partial=(f.active&&f.type==='partial')?(0.35+0.12*Math.sin(performance.now()*0.003)):1;
+    f.partial=partial;
+    const magF=(s.mag1&&s.mag2)?1:0.96;
+    const target=(AC.rpmIdle+(AC.rpmMax-AC.rpmIdle)*state.throttle*partial)*magF;
+    state.rpm += (target-state.rpm)*Math.min(1,dt*2.5);
+    s.oilTemp += (95-s.oilTemp)*Math.min(1,dt*0.02)+state.throttle*dt*1.5; s.oilTemp=Math.min(s.oilTemp,125);
+    s.cht += (105-s.cht)*Math.min(1,dt*0.03);
+    s.oilPress = 2.3 + state.throttle*1.6;
+    s.fuelL = Math.max(0, s.fuelL - dt*(8+state.throttle*8)/3600);
+    if(s.fuelL<=0) s.running=false;
+  } else {
+    const target = state.onGround?0:Math.min(2400,state.ias*8);
+    state.rpm += (target-state.rpm)*Math.min(1,dt*1.5);
+    s.oilTemp += (15-s.oilTemp)*Math.min(1,dt*0.004);
+    s.oilPress = (state.rpm>500? state.rpm/5800*1.6 : 0);
+    f.partial=0;
+  }
+  if(f.active && f.type==='oil'){ s.oilPress=Math.max(0,s.oilPress-dt*0.5); s.oilTemp=Math.min(142,s.oilTemp+dt*4);
+    if(s.oilTemp>138) s.running=false; }
+}
+function elecOn(){ return state.sys.master && !(state.fail.active && state.fail.type==='electrical'); }
+function stepPhysics(dt){
+  if(state.paused||state.crashed) return;
+  updateEngine(dt);
+
+  // orientation : axes monde
+  const q=state.quat;
+  const fwd=new THREE.Vector3(0,0,-1).applyQuaternion(q);
+  const up=new THREE.Vector3(0,1,0).applyQuaternion(q);
+  const right=new THREE.Vector3(1,0,0).applyQuaternion(q);
+
+  // vitesse air
+  const vair=state.vel.clone().sub(state.wind);
+  const V=vair.length();
+  state.ias=V*MS2KMH;
+
+  // AoA + derapage (repere avion)
+  const iq=q.clone().invert();
+  const vb=vair.clone().applyQuaternion(iq);
+  const fwdSpeed=-vb.z;
+  const alpha=Math.atan2(-vb.y, Math.max(fwdSpeed,0.1));
+  const beta=Math.atan2(vb.x, Math.max(fwdSpeed,0.1));
+  state.alpha=alpha;
+
+  const fd=flapDefs[state.flaps];
+  const rho=RHO0*Math.exp(-state.pos.y/9000);
+  const qd=0.5*rho*V*V*AC.S;
+
+  // portance
+  let CL=AC.CL0+fd.cl + AC.CLa*alpha;
+  const stallA=fd.stall;
+  let stalled=false;
+  if(alpha>stallA){ const over=alpha-stallA; CL=(AC.CL0+fd.cl+AC.CLa*stallA)*Math.max(0.35,1-over*3.2); stalled=true; }
+  if(alpha<-stallA){ CL=Math.max(CL,-1.0); }
+  const CLmax=AC.CL0+fd.cl+AC.CLa*stallA;
+  // trainee
+  const CD=AC.CD0+fd.cd + AC.k*CL*CL;
+
+  const forces=new THREE.Vector3();
+  // poids
+  forces.add(new THREE.Vector3(0,-AC.mass*G,0));
+  if(V>0.5){
+    const dragDir=vair.clone().multiplyScalar(-1/V);
+    let liftDir=right.clone().cross(vair).normalize();
+    if(liftDir.dot(up)<0) liftDir.multiplyScalar(-1);
+    forces.add(liftDir.multiplyScalar(qd*CL));
+    forces.add(dragDir.multiplyScalar(qd*CD));
+    // force laterale (derapage) -> bille
+    forces.add(right.clone().multiplyScalar(-qd*2.0*beta));
+  }
+  // poussee
+  forces.add(fwd.clone().multiplyScalar(thrustAt(V)));
+
+  // g-force ressentie (approx)
+  state.gforce = 1 + (forces.clone().add(new THREE.Vector3(0,AC.mass*G,0)).dot(up))/(AC.mass*G);
+  state.slip = THREE.MathUtils.clamp(beta*2.2 + state.vel.clone().dot(right)*0.01, -1, 1);
+
+  // ---- SOL ----
+  const groundY=AC.gearHeight; // terrain plat a y=0 reference
+  if(state.pos.y<=groundY+0.02){
+    state.onGround = true;
+    state.pos.y=groundY;
+    // friction roulement / freinage
+    const horiz=new THREE.Vector3(state.vel.x,0,state.vel.z);
+    const sp=horiz.length();
+    const mu = (state.brakes||state.sys.parkBrake)?0.55:0.03;
+    if(sp>0.01){ const fr=Math.min(sp/dt, mu*G*6); state.vel.x-=horiz.x/sp*fr*dt; state.vel.z-=horiz.z/sp*fr*dt; }
+    // acceleration horizontale (poussee - trainee)
+    state.vel.x += forces.x/AC.mass*dt;
+    state.vel.z += forces.z/AC.mass*dt;
+    // vertical : forces.y = portance + poussee_y - poids. >0 => la portance depasse le poids => decollage
+    if(forces.y>0){ state.vel.y += forces.y/AC.mass*dt; }
+    else { if(state.vel.y<0) state.vel.y=0; }
+    if(state.pos.y>groundY+0.01) state.onGround=false;
+  } else {
+    state.onGround=false;
+  }
+  if(!state.onGround){
+    const a=forces.multiplyScalar(1/AC.mass);
+    state.vel.addScaledVector(a,dt);
+  }
+  // parachute de cellule deploye : descente freinee ~7 m/s, horizontale amortie
+  if(state.para && !state.onGround){
+    state.vel.x*=Math.max(0,1-dt*0.9); state.vel.z*=Math.max(0,1-dt*0.9);
+    state.vel.y += ((-7)-state.vel.y)*Math.min(1,dt*0.9);
+  }
+  state.pos.addScaledVector(state.vel,dt);
+  if(state.pos.y<groundY){ state.pos.y=groundY; if(state.vel.y<0) state.vel.y=0; }
+
+  // ---- PILOTAGE : tenue d'assiette (style simulateur grand public) ----
+  const eff=THREE.MathUtils.clamp(V/26,0.12,1.0); // efficacite des gouvernes avec la vitesse
+  let tP=input.pitch, tR=input.roll, tY=input.yaw;
+  if(keys['ArrowUp']||keys['KeyW']) tP=1;
+  if(keys['ArrowDown']||keys['KeyS']) tP=-1;
+  if(keys['ArrowLeft']||keys['KeyA']) tR=-1;
+  if(keys['ArrowRight']||keys['KeyD']) tR=1;
+  if(keys['KeyQ']) tY=-1; if(keys['KeyE']) tY=1;
+  if(keys['ShiftLeft']||keys['ShiftRight']) state.throttle=Math.min(1,state.throttle+dt*0.5);
+  if(keys['ControlLeft']||keys['ControlRight']) state.throttle=Math.max(0,state.throttle-dt*0.5);
+  if(keys['KeyB']) state.brakes=true; else if(!('ontouchstart' in window)) state.brakes=false;
+  // lissage des commandes
+  const sm=Math.min(1,dt*6);
+  state.ctl.p += (tP-state.ctl.p)*sm; state.ctl.r += (tR-state.ctl.r)*sm; state.ctl.y += (tY-state.ctl.y)*sm;
+  const kPitch=state.ctl.p, kRoll=state.ctl.r, kYaw=state.ctl.y;
+  const bank=rollAngle(), pitch=pitchAngle();
+  let rollRate, pitchRate, yawRate;
+  // assiette max sans decrocher (selon volets), pour ne jamais commander un decrochage a la rotation
+  const aoaMax = THREE.MathUtils.degToRad(THREE.MathUtils.radToDeg(flapDefs[state.flaps].stall) - 2.5);
+  if(state.onGround){
+    rollRate  = bank*4;                       // garde les ailes a plat
+    // le nez reste sur le train tant que Vr n'est pas atteinte : l'autorite a cabrer
+    // croit avec la vitesse (nulle sous ~58 km/h, pleine vers Vr 80). Pas de cabre premature.
+    const rotAuth = THREE.MathUtils.clamp((V - 16)/((AC.Vr/MS2KMH) - 16), 0, 1);
+    const tgtGround = Math.max(0,kPitch)*0.22*rotAuth;   // assiette visee au sol (0 = pose sur le train)
+    pitchRate = THREE.MathUtils.clamp((tgtGround - pitch)*3.2, -1.3, (aoaMax-pitch)*2.6);
+    // roulette de nez + girouette (vent de travers : le nez part dans le vent, a corriger au palonnier)
+    yawRate   = kYaw*0.7 - (state.sys.rudderAuto?0:beta*0.55);
+  } else {
+    // ASSIETTE COMMANDEE : on vise une inclinaison et une assiette, l'avion s'y tient
+    // (roulis a droite = rollAngle negatif, d'ou le signe de targetBank)
+    const targetBank  = -kRoll*0.60;                          // jusqu'a ~34 deg
+    // le trim (en doigts) fixe l'assiette visee du palier ; le manche ajoute pour manoeuvrer
+    const trimPitch = THREE.MathUtils.degToRad(DOIGT0 + state.sys.trim*DOIGTK);
+    const targetPitch = Math.min(trimPitch + kPitch*0.16, aoaMax);  // plafonne sous le decrochage
+    rollRate  = THREE.MathUtils.clamp((bank - targetBank)*2.6, -1.8,1.8)*eff;
+    pitchRate = THREE.MathUtils.clamp((targetPitch - pitch)*2.2, -1.3,1.3)*eff;
+    const turn = -(G*Math.tan(THREE.MathUtils.clamp(bank,-1.2,1.2)))/Math.max(V,18);
+    if(state.sys.rudderAuto){
+      yawRate = turn + kYaw*0.35;                              // coordination automatique
+    } else {
+      // le pilote coordonne : girouette (stabilite de route) + lacet inverse au roulis + palonniers
+      yawRate = (kYaw*0.6 - rollRate*0.30 - beta*1.4)*eff;
+    }
+    if(stalled){ pitchRate -= 0.5*eff; rollRate*=0.5; }       // abattee au decrochage
+  }
+  const de=new THREE.Euler(pitchRate*dt, -yawRate*dt, -rollRate*dt, 'XYZ');
+  const dq=new THREE.Quaternion().setFromEuler(de);
+  state.quat.multiply(dq); state.quat.normalize();
+
+  // vario
+  state.vs = state.vel.y*M2FT*60;
+
+  // crash simple
+  if(state.pos.y<=groundY+0.01 && !state.onGround && state.vel.y<-5 && V>25){ /* dur mais tolere */ }
+
+  // helice qui tourne
+  state.propSpin += state.rpm*dt*0.02;
+}
+
+// ===================================================================
+//  AUDIO (moteur / vent / alarme)
+// ===================================================================
+let audio=null, audioOn=true;
+function initAudio(){
+  if(audio) return;
+  try{
+    const ACx=window.AudioContext||window.webkitAudioContext; if(!ACx) return;
+    const ctx=new ACx();
+    const master=ctx.createGain(); master.gain.value=0; master.connect(ctx.destination);
+    // --- moteur : fondamental (explosions) + harmonique carree, grave sinus, filtre passe-bas qui s'ouvre aux gaz ---
+    const eng=ctx.createGain(); eng.gain.value=0;
+    const lp=ctx.createBiquadFilter(); lp.type='lowpass'; lp.frequency.value=700; lp.Q.value=0.8; lp.connect(eng); eng.connect(master);
+    const o1=ctx.createOscillator(); o1.type='sawtooth'; o1.connect(lp); o1.start();
+    const o2=ctx.createOscillator(); o2.type='square'; const o2g=ctx.createGain(); o2g.gain.value=0.35; o2.connect(o2g); o2g.connect(lp); o2.start();
+    const sub=ctx.createOscillator(); sub.type='sine'; const subg=ctx.createGain(); subg.gain.value=0.5; sub.connect(subg); subg.connect(eng); sub.start();
+    // leger battement (throb)
+    const lfo=ctx.createOscillator(); lfo.type='sine'; lfo.frequency.value=6.5; const lfog=ctx.createGain(); lfog.gain.value=0; lfo.connect(lfog); lfog.connect(eng.gain); lfo.start();
+    // bruit partage
+    const n=2*ctx.sampleRate, buf=ctx.createBuffer(1,n,ctx.sampleRate), d=buf.getChannelData(0);
+    for(let i=0;i<n;i++) d[i]=Math.random()*2-1;
+    // souffle d'helice (bruit filtre a la cadence de pale)
+    const prop=ctx.createBufferSource(); prop.buffer=buf; prop.loop=true;
+    const pf=ctx.createBiquadFilter(); pf.type='bandpass'; pf.frequency.value=160; pf.Q.value=1.4; const pg=ctx.createGain(); pg.gain.value=0;
+    prop.connect(pf); pf.connect(pg); pg.connect(master); prop.start();
+    // vent
+    const noise=ctx.createBufferSource(); noise.buffer=buf; noise.loop=true;
+    const nf=ctx.createBiquadFilter(); nf.type='bandpass'; nf.frequency.value=500; const ng=ctx.createGain(); ng.gain.value=0;
+    noise.connect(nf); nf.connect(ng); ng.connect(master); noise.start();
+    // avertisseur decrochage
+    const ao=ctx.createOscillator(); ao.type='square'; ao.frequency.value=820; const ag=ctx.createGain(); ag.gain.value=0; ao.connect(ag); ag.connect(master); ao.start();
+    audio={ctx,master,o1,o2,sub,lp,eng,lfo,lfog,pf,pg,nf,ng,ao,ag};
+  }catch(e){ audio=null; }
+}
+function updateAudio(){
+  if(!audio) return; const a=audio;
+  if(a.ctx.state==='suspended') return;
+  const rpm=state.rpm;
+  const fire=Math.max(22, rpm/60*2);      // 4 cylindres 4 temps : 2 explosions/tour
+  a.o1.frequency.value=fire; a.o2.frequency.value=fire; a.sub.frequency.value=fire*0.5;
+  const run=state.sys.running?1:(rpm>300?0.4:0);
+  a.lp.frequency.value=380+2600*state.throttle;         // plus brillant a fond
+  a.eng.gain.value += ((0.17+0.13*state.throttle)*run - a.eng.gain.value)*0.2;
+  a.lfog.gain.value=0.03*run;
+  a.pf.frequency.value=Math.max(120,fire*1.0);          // cadence de pale
+  a.pg.gain.value=(0.04+0.09*state.throttle)*run;
+  a.nf.frequency.value=300+state.ias*6;
+  a.ng.gain.value=Math.min(0.16, state.ias/260*0.2);
+  const stall=state.alpha>flapDefs[state.flaps].stall && state.ias>12;
+  a.ag.gain.value = stall ? (Math.sin(performance.now()*0.018)>0?0.12:0) : 0;
+  a.master.gain.value += ((audioOn?0.55:0)-a.master.gain.value)*0.1;
+}
+function toggleSound(){ audioOn=!audioOn; initAudio(); if(audio&&audio.ctx.state==='suspended') audio.ctx.resume();
+  const b=document.getElementById('bSound'); if(b) b.textContent=audioOn?'Son ON':'Son OFF'; }
+
+// ===================================================================
+//  BOUCLE PRINCIPALE
+// ===================================================================
+function updateHUD(){
+  const power=elecOn(); const now=performance.now();
+  document.getElementById('hIas').textContent=Math.round(state.ias);
+  document.getElementById('hAlt').textContent=Math.round(altFt());
+  document.getElementById('hVs').textContent=Math.round(state.vs/10)*10;
+  document.getElementById('hHdg').textContent=Math.round(headingDeg());
+  document.getElementById('hRpm').textContent=power?Math.round(state.rpm/10)*10:'---';
+  document.getElementById('hWind').textContent=Math.round(state.windKmh)+' km/h';
+  let w='';
+  if(state._banner && now<state._bannerT && state._banner) w=state._banner;
+  else if(state.alpha>flapDefs[state.flaps].stall && state.ias>12) w='DECROCHAGE';
+  else if(!state.sys.running && !state.onGround) w='MOTEUR COUPE - PLANER 110';
+  else if(state.ias>AC.Vne) w='SURVITESSE (VNE)';
+  else if(state.ias>AC.Vfe && state.flaps>0) w='VOLETS / VITESSE';
+  else if(state.sys.running && state.sys.oilPress<1.5 && state.rpm>2500) w='PRESSION HUILE BASSE';
+  else if(state.sys.oilTemp>135) w='TEMP HUILE HAUTE';
+  else if(state.rpm>AC.rpmRedline) w='SURREGIME';
+  const wb=document.getElementById('warnBox');
+  if(w){ wb.style.display='block'; document.getElementById('warn').textContent=w; } else wb.style.display='none';
+}
+
+let last=performance.now();
+let prevGround=true, airVs=0, clTimer=0;
+function loop(now){
+  requestAnimationFrame(loop);
+  let dt=(now-last)/1000; last=now; dt=Math.min(dt,0.05);
+  if(!menuOpen && !state.paused){
+    // sous-pas pour stabilite
+    const sub=2; for(let i=0;i<sub;i++) stepPhysics(dt/sub);
+    // suivi evaluation + detection atterrissage
+    if(!state.onGround){
+      airVs=state.vs; state._debriefShown=false;
+      if(state.ev.tracking && state.ev.kind==='glide' && state.ias>20){ state.ev.speedErr+=Math.abs(state.ias-110); state.ev.samples++; }
+    }
+    if(state.onGround && !prevGround){
+      if((Math.abs(airVs)>20 || state.ias>45) && !state._debriefShown){ state._debriefShown=true; landingDebrief(airVs); }
+    }
+    prevGround=state.onGround;
+  }
+  aircraft.position.copy(state.pos);
+  aircraft.quaternion.copy(state.quat);
+  // helice
+  if(window.__prop){ window.__prop.rotation.z=state.propSpin;
+    const fast=state.rpm>1500; window.__propDisc.material.opacity=fast?0.25:0.0; window.__prop.visible=!fast; }
+  // manche a air selon vent
+  if(window.__windsock){ const wk=state.windKmh/25; window.__windsock.rotation.x=0.2+wk*0.9; }
+  // commandes 3D animees
+  if(window.__thrG) window.__thrG.rotation.x = (0.5-state.throttle)*0.8;         // gaz avant/arriere
+  if(window.__flapG) window.__flapG.rotation.x = -state.flaps*0.32;              // volets
+  if(window.__parkG) window.__parkG.rotation.x = state.sys.parkBrake? -0.45:0.3; // frein de parc
+  if(window.__stickL){ const r=state.ctl.r, p=state.ctl.p;
+    window.__stickL.rotation.z=-r*0.3; window.__stickL.rotation.x=-p*0.3;
+    window.__stickR.rotation.z=-r*0.3; window.__stickR.rotation.x=-p*0.3; }
+  updateCamera(dt);
+  // planche de bord 3D (vue cockpit) ou bandeau 2D (autres vues)
+  const cockpit = viewMode===0;
+  if(window.__extHide) window.__extHide.forEach(m=>m.visible=!cockpit);
+  if(window.__ckLabels) window.__ckLabels.forEach(m=>m.visible=cockpit);
+  if(window.__sideGlass) window.__sideGlass.forEach(m=>m.visible=cockpit);
+  document.getElementById('panel').style.display = cockpit?'none':'flex';
+  if(cockpit) drawPanel3D();
+  renderer.render(scene,camera);
+  if(gpsBigOpen) drawGpsBig();
+  updateHUD();
+  if(!cockpit) drawGauges();
+  updateAudio();
+  clTimer+=dt; if(clTimer>0.25){ clTimer=0; updateChecklist(); }
+  // throttle fill sync (clavier) + libelles
+  document.getElementById('thrfill').style.height=(state.throttle*100)+'%';
+  const tp=document.getElementById('thrpct'); if(tp) tp.textContent=Math.round(state.throttle*100)+'%';
+  if(window.__ctlLabelT===undefined) window.__ctlLabelT=0; window.__ctlLabelT+=dt;
+  if(window.__ctlLabelT>0.3){ window.__ctlLabelT=0; updateCtlLabels(); }
+}
+
+// ===================================================================
+//  REDIMENSIONNEMENT
+// ===================================================================
+function resize(){
+  const w=innerWidth, h=innerHeight;
+  renderer.setSize(w,h,false);
+  camera.aspect=w/h; camera.updateProjectionMatrix();
+  sizeGauges();
+}
+addEventListener('resize',resize);
+
+// ===================================================================
+//  MENU / DEMARRAGE
+// ===================================================================
+let menuOpen=true;
+let startCfg={ wind:0, start:'rwy', eng:'ready' };
+document.querySelectorAll('#segWind .btn').forEach(b=>b.onclick=()=>{
+  document.querySelectorAll('#segWind .btn').forEach(x=>x.classList.remove('active')); b.classList.add('active');
+  startCfg.wind=+b.dataset.w; });
+document.querySelectorAll('#segStart .btn').forEach(b=>b.onclick=()=>{
+  document.querySelectorAll('#segStart .btn').forEach(x=>x.classList.remove('active')); b.classList.add('active');
+  startCfg.start=b.dataset.s; });
+document.querySelectorAll('#segEng .btn').forEach(b=>b.onclick=()=>{
+  document.querySelectorAll('#segEng .btn').forEach(x=>x.classList.remove('active')); b.classList.add('active');
+  startCfg.eng=b.dataset.e; });
+
+document.getElementById('chkTilt').onchange=e=>{
+  tiltEnabled=e.target.checked; tiltBase=null;
+  if(tiltEnabled && typeof DeviceOrientationEvent!=='undefined' && DeviceOrientationEvent.requestPermission){
+    DeviceOrientationEvent.requestPermission().catch(()=>{});
+  }
+};
+
+const isMobile = /Mobi|Android|iPhone|iPad/i.test(navigator.userAgent) || (('ontouchstart' in window) && Math.min(innerWidth,innerHeight)<820);
+document.body.classList.toggle('mobile', isMobile);
+// plein ecran (surtout mobile)
+(function(){ const b=document.getElementById('bFull'); if(!b) return;
+  b.onclick=()=>{ try{ if(!document.fullscreenElement){ const el=document.documentElement; (el.requestFullscreen||el.webkitRequestFullscreen).call(el); }
+    else { (document.exitFullscreen||document.webkitExitFullscreen).call(document); } }catch(e){} }; })();
+// ---- GPS agrandi (plein ecran) : on tape le GPS pour l'ouvrir ----
+let gpsBigOpen=false, gpsBigCtx=null;
+function openGpsBig(){ gpsBigOpen=true; document.getElementById('gpsBig').style.display='flex'; }
+function closeGpsBig(){ gpsBigOpen=false; document.getElementById('gpsBig').style.display='none'; }
+function drawGpsBig(){ const c=document.getElementById('gpsBigCanvas'); if(!gpsBigCtx) gpsBigCtx=c.getContext('2d'); gpsMap(gpsBigCtx,0,0,c.width,c.height); }
+(function(){ document.getElementById('gpsBigClose').onclick=closeGpsBig;
+  const c=document.getElementById('gpsBigCanvas'); c.width=720; c.height=650;
+  function hit(e){ const t=e.touches?e.touches[0]:e; const r=c.getBoundingClientRect();
+    return [ (t.clientX-r.left)/r.width*c.width, (t.clientY-r.top)/r.height*c.height ]; }
+  c.addEventListener('pointerdown',e=>{ const [px,py]=hit(e);
+    const bx=c.width-24, by1=c.height/2-20, by2=c.height/2+20;   // boutons zoom
+    if(Math.abs(px-bx)<16&&Math.abs(py-by1)<16){ gpsZoom(-1); return; }
+    if(Math.abs(px-bx)<16&&Math.abs(py-by2)<16){ gpsZoom(1); return; } });
+})();
+function applyWind(){
+  state.windKmh=startCfg.wind;
+  // vent de face mais avec une composante de travers (~30 deg) : impose l'usage des palonniers
+  const dir=headingToDir((RUNWAY.heading+180+32)%360);
+  state.wind.copy(dir.multiplyScalar(startCfg.wind*KMH));
+}
+document.getElementById('bSound').onclick=toggleSound;
+document.getElementById('bStart').onclick=()=>{
+  applyWind();
+  const cold = (startCfg.start==='rwy' && startCfg.eng==='cold');
+  resetFlight(startCfg.start==='air', cold);
+  syncPanels();
+  initAudio(); if(audio && audio.ctx.state==='suspended') audio.ctx.resume();
+  document.getElementById('menu').style.display='none';
+  document.getElementById('mc').style.display='block';   // manche + gaz a l'ecran (PC + mobile)
+  if(cold){ togglePanel('cockpit'); }
+  menuOpen=false; last=performance.now();
+};
+document.getElementById('bMenu').onclick=()=>{ document.getElementById('menu').style.display='flex'; menuOpen=true; };
+
+resize();
+resetFlight(false);
+requestAnimationFrame(loop);
+</script>
+</body>
+</html>
