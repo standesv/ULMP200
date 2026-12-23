@@ -977,13 +977,16 @@ addEventListener('keydown',e=>{ keys[e.code]=true;
 });
 addEventListener('keyup',e=>{ keys[e.code]=false; });
 
-let tiltEnabled=false, tiltBase=null;
-const TILT_PITCH=20, TILT_ROLL=26;   // sensibilite (degres pour pleine commande)
+let tiltEnabled=false, tiltBase=null, tiltCalUntil=0;
+const tiltSm={p:0,r:0};
+const TILT_PITCH=22, TILT_ROLL=26, TILT_DZ=0.11;   // sensibilite (deg pour pleine commande) + zone neutre
 function screenAngle(){
   if(screen.orientation && typeof screen.orientation.angle==='number') return screen.orientation.angle;
   if(typeof window.orientation==='number') return ((window.orientation%360)+360)%360;
   return 0;
 }
+function tiltDeadzone(x){ const a=Math.abs(x); return a<TILT_DZ?0:Math.sign(x)*(a-TILT_DZ)/(1-TILT_DZ); }
+function tiltRecalibrate(ms){ tiltBase=null; tiltCalUntil=performance.now()+(ms||600); tiltSm.p=0; tiltSm.r=0; input.pitch=0; input.roll=0; }
 addEventListener('deviceorientation',e=>{
   if(!tiltEnabled || e.beta==null) return;
   const ang=screenAngle();
@@ -992,12 +995,20 @@ addEventListener('deviceorientation',e=>{
   else if(ang===270){  pr= e.gamma; rr= e.beta; }   // paysage (prise a gauche)
   else if(ang===180){  pr= e.beta;  rr=-e.gamma; }  // portrait inverse
   else {               pr=-e.beta;  rr= e.gamma; }  // portrait
-  if(!tiltBase) tiltBase={p:pr,r:rr};               // calibrage sur la position tenue a l'activation
-  input.pitch = THREE.MathUtils.clamp((pr - tiltBase.p)/TILT_PITCH,-1,1);   // incliner vers soi = cabrer
-  input.roll  = THREE.MathUtils.clamp((rr - tiltBase.r)/TILT_ROLL,-1,1);
+  const now=performance.now();
+  // calibrage temporise : on suit la position tenue pendant ~0.6 s, commandes neutres, puis on verrouille
+  if(tiltBase===null || now<tiltCalUntil){ tiltBase={p:pr,r:rr}; input.pitch=0; input.roll=0; return; }
+  let rollT  = tiltDeadzone(THREE.MathUtils.clamp((rr - tiltBase.r)/TILT_ROLL,-1,1));
+  let pitchT = tiltDeadzone(THREE.MathUtils.clamp((pr - tiltBase.p)/TILT_PITCH,-1,1));   // incliner vers soi = cabrer
+  tiltSm.r += (rollT  - tiltSm.r)*0.35;   // lissage anti-tremblement
+  tiltSm.p += (pitchT - tiltSm.p)*0.35;
+  input.roll  = tiltSm.r;
+  input.pitch = tiltSm.p;
 });
+addEventListener('orientationchange',()=>{ if(tiltEnabled) tiltRecalibrate(800); });
 function setTilt(on){
-  tiltEnabled=on; tiltBase=null; input.roll=0; input.pitch=0;
+  tiltEnabled=on; input.roll=0; input.pitch=0;
+  if(on) tiltRecalibrate(700); else { tiltBase=null; }
   document.body.classList.toggle('tilton', on);
   const v=document.getElementById('miTiltV'); if(v) v.textContent=on?'on':'off';
   const mi=document.getElementById('miTilt'); if(mi) mi.classList.toggle('on',on);
@@ -1011,7 +1022,7 @@ function setTilt(on){
 (function joystick(){
   const joy=document.getElementById('joy'), knob=document.getElementById('joyk');
   let id=null, cx=0, cy=0, R=65;
-  function start(x,y,pid){ if(tiltEnabled){ tiltBase=null; return; } id=pid; const r=joy.getBoundingClientRect(); cx=r.left+r.width/2; cy=r.top+r.height/2; move(x,y); }
+  function start(x,y,pid){ if(tiltEnabled){ tiltRecalibrate(500); if(window.banner) banner('Inclinaison recalibree'); return; } id=pid; const r=joy.getBoundingClientRect(); cx=r.left+r.width/2; cy=r.top+r.height/2; move(x,y); }
   function move(x,y){ let dx=x-cx, dy=y-cy; const d=Math.hypot(dx,dy); if(d>R){ dx*=R/d; dy*=R/d; }
     knob.style.transform=`translate(${dx}px,${dy}px)`;
     if(!tiltEnabled){ input.roll=THREE.MathUtils.clamp(dx/R,-1,1); input.pitch=THREE.MathUtils.clamp(dy/R,-1,1); } }  // vers le bas = cabrer (comme un manche)
