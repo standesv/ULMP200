@@ -102,6 +102,8 @@
     width:min(540px,96vw); background:rgba(9,15,30,.95); border:1px solid rgba(120,160,220,.5);
     border-radius:12px; padding:9px 12px; color:#e8eefc; box-shadow:0 10px 30px rgba(0,0,0,.5); }
   body.mobile #tuto{ top:112px; width:min(560px,97vw); padding:8px 10px; }
+  #tuto.min{ width:min(360px,80vw); padding:7px 11px; opacity:.96; }
+  body.mobile #tuto.min{ width:min(380px,82vw); }
   #tuto .th{ display:flex; justify-content:space-between; align-items:center; gap:8px; margin-bottom:5px; }
   #tuto .th b{ color:#9fd0ff; font-size:13.5px; } #tuto .step{ color:#ffd479; font-weight:700; font-size:14px; }
   #tuto .tx{ cursor:pointer; pointer-events:auto; background:rgba(40,54,86,.85); border-radius:7px; padding:3px 9px; font-size:12px; }
@@ -1312,12 +1314,20 @@ function showDebrief(title,score,lines){
   document.getElementById('debrief').style.display='flex'; state.paused=true;
 }
 document.getElementById('dClose').onclick=()=>{ document.getElementById('debrief').style.display='none'; state.paused=false; last=performance.now(); };
+function onRunway(){
+  const dir=headingToDir(RUNWAY.heading);
+  const ph=new THREE.Vector3(state.pos.x,0,state.pos.z); const along=ph.dot(dir);
+  const lat=ph.clone().sub(dir.clone().multiplyScalar(along)).length();
+  return Math.abs(along) < RUNWAY.len/2 + 5 && lat < RUNWAY.width/2 + 4;
+}
 function landingDebrief(airVs){
   const sink=Math.abs(airVs), ias=state.ias, bank=Math.abs(THREE.MathUtils.radToDeg(rollAngle()));
   const dir=headingToDir(RUNWAY.heading);
   const ph=new THREE.Vector3(state.pos.x,0,state.pos.z); const along=ph.dot(dir);
   const lateral=ph.clone().sub(dir.clone().multiplyScalar(along)).length();
+  const rwy=onRunway();
   let score=100; const notes=[];
+  if(!rwy){ score-=70; notes.push('\u26A0 Posé EN DEHORS de la piste : un atterrissage réussi doit se faire sur la piste.'); }
   if(sink>600){ score-=40; notes.push('Touche dur ('+Math.round(sink)+' ft/min, viser moins de 300).'); }
   else if(sink>300){ score-=15; notes.push('Touche un peu ferme ('+Math.round(sink)+' ft/min).'); }
   else notes.push('Touche en douceur ('+Math.round(sink)+' ft/min).');
@@ -1891,7 +1901,7 @@ function updateApproach(){ const P=window.__papi, el=document.getElementById('ap
 // ===================================================================
 //  DIDACTICIEL D'APPROCHE (circuit vent arriere / base / finale)
 // ===================================================================
-let tutoActive=false, tutoIdx=1, tutoWP=[], tutoRdir=null;
+let tutoActive=false, tutoIdx=1, tutoWP=[], tutoRdir=null, tutoMin=false;
 const TUTO_LEGS=[
   { name:'Vent arrière', pwr:'3900 rpm', att:'-1 d', spd:'110-120', spdMid:115, vz:null, alt:1225,
     tip:'Palier à 1000 ft sol, parallèle à la piste, piste sur votre gauche. Préparez la réduction au travers du seuil.' },
@@ -1911,16 +1921,16 @@ function buildPattern(){
   const yAlt = ft=> (ft-FIELD_ELEV_FT)/M2FT;
   function wp(f,s,yy){ const p=rdir.clone().multiplyScalar(f).add(side.clone().multiplyScalar(s)); return {X:p.x,Z:p.z,y:yy}; }
   tutoWP=[
-    wp(RL+600,  W, yAlt(1225)),   // 0 entrée vent arrière
-    wp(-RL,     W, yAlt(1225)),   // 1 travers seuil 04 (réduire, descendre)
-    wp(-RL-1100,W, yAlt(1000)),   // 2 virage base
-    wp(-RL-1800,0, yAlt(650)),    // 3 établi finale (axe)
-    wp(-RL,     0, AC.gearHeight) // 4 seuil 04
+    wp(RL+600,   W, yAlt(1225)),   // 0 entrée vent arrière
+    wp(-RL,      W, yAlt(1225)),   // 1 travers seuil 04 (réduire, descendre)
+    wp(-RL-1100, W, yAlt(1000)),   // 2 virage base
+    wp(-RL-1800, 0, yAlt(650)),    // 3 établi finale (axe) : plan ~3.5° croisant le seuil à ~50 ft
+    wp(-RL+250,  0, AC.gearHeight) // 4 point d'aboutissement SUR la piste (250 m après le seuil 04)
   ];
   window.__tutoWP=tutoWP;
 }
 function startTuto(){
-  buildPattern(); tutoActive=true; window.__tutoActive=true; tutoIdx=1; window.__tutoIdx=1;
+  buildPattern(); tutoActive=true; window.__tutoActive=true; tutoIdx=1; window.__tutoIdx=1; tutoMin=false;
   const A=tutoWP[0], dw=tutoRdir.clone().multiplyScalar(-1);   // sens vent arrière = opposé 04
   state.pos.set(A.X, A.y, A.Z);
   state.vel.copy(dw.clone().multiplyScalar(115*KMH)); state.vel.y=0;
@@ -1950,7 +1960,10 @@ function updateTuto(){
   window.__tutoIdx=tutoIdx;
   // etape courante
   let leg, step;
-  if(state.onGround && state.ias<30){ leg={name:'Posé !',pwr:'—',att:'—',spd:'—',vz:null,alt:null,tip:'Atterrissage terminé. Bravo. Relancez l’approche depuis le Menu pour recommencer.'}; step='FIN'; }
+  if(state.onGround && state.ias<30){
+    if(onRunway()){ leg={name:'Posé sur la piste !',pwr:'—',att:'—',spd:'—',vz:null,alt:null,tip:'Atterrissage réussi, bravo. Relancez l’approche depuis le Menu pour recommencer.'}; step='FIN'; }
+    else { leg={name:'Posé hors piste',pwr:'—',att:'—',spd:'—',vz:null,alt:null,tip:'Vous vous êtes posé à côté de la piste. Un atterrissage réussi se fait sur la piste : relancez l’approche.'}; step='!'; }
+  }
   else if(tutoIdx>=tutoWP.length-1 && agl<18){ leg=TUTO_FLARE; step='5/5'; }
   else { const li=Math.min(tutoIdx-1,TUTO_LEGS.length-1); leg=TUTO_LEGS[li]; step=(li+1)+'/5'; }
   // consigne live (vitesse, et altitude en vent arrière)
@@ -1962,17 +1975,33 @@ function updateTuto(){
   if(leg.alt){ const df=altFt()-leg.alt;
     if(df>120){ cls='hi'; cue='Trop haut pour le palier ('+Math.round(altFt())+' ft).'; }
     else if(df<-120){ cls='lo'; cue='Trop bas ('+Math.round(altFt())+' ft), remettez du palier.'; } }
-  const chips='<span class="chip">Puissance <b>'+leg.pwr+'</b></span>'
-    +'<span class="chip">Assiette <b>'+leg.att+'</b></span>'
-    +'<span class="chip">Vitesse <b>'+leg.spd+'</b> km/h</span>'
-    +(leg.vz?'<span class="chip">Vz <b>'+leg.vz+'</b></span>':'');
-  el.innerHTML='<div class="th"><b>&#128681; Approche guidée &middot; <span class="step">'+step+'</span></b>'
-    +'<span class="tx" id="tutoClose">Arrêter &#10005;</span></div>'
-    +'<div class="step" style="font-size:15px;margin-bottom:2px">'+leg.name+'</div>'
-    +'<div class="chips">'+chips+'</div>'
-    +'<div class="tip">'+leg.tip+'</div>'
-    +(cue?'<div class="cue '+cls+'">'+cue+'</div>':'');
-  const cb=document.getElementById('tutoClose'); if(cb) cb.onclick=stopTuto;
+  // reconstruire la structure UNIQUEMENT si l'etape ou le mode change (sinon le bouton
+  // serait recree 60 fois/s et deviendrait incliquable) ; la consigne live est maj chaque frame
+  const key=step+'|'+leg.name+'|'+(tutoMin?'m':'f');
+  if(el.__key!==key){
+    el.__key=key;
+    const chips='<span class="chip">Puissance <b>'+leg.pwr+'</b></span>'
+      +'<span class="chip">Assiette <b>'+leg.att+'</b></span>'
+      +'<span class="chip">Vitesse <b>'+leg.spd+'</b> km/h</span>'
+      +(leg.vz?'<span class="chip">Vz <b>'+leg.vz+'</b></span>':'');
+    const head='<div class="th"><b>&#128681; <span class="step">'+step+'</span> &middot; '+leg.name+'</b>'
+      +'<span style="display:flex;gap:6px">'
+      +'<span class="tx" id="tutoToggle">'+(tutoMin?'Détails &#9662;':'Réduire &#9652;')+'</span>'
+      +'<span class="tx" id="tutoClose">&#10005;</span></span></div>';
+    let body;
+    if(tutoMin){
+      body='<div class="tip" style="margin-top:2px">Vitesse <b>'+leg.spd+'</b> km/h'
+        +(leg.vz?' &middot; Vz '+leg.vz:' &middot; Assiette '+leg.att)+'</div>';
+    } else {
+      body='<div class="chips">'+chips+'</div><div class="tip">'+leg.tip+'</div>';
+    }
+    el.innerHTML=head+body+'<div class="cue ok" id="tutoCue" style="display:none"></div>';
+    el.classList.toggle('min',tutoMin);
+    document.getElementById('tutoClose').onclick=stopTuto;
+    document.getElementById('tutoToggle').onclick=()=>{ tutoMin=!tutoMin; };
+  }
+  const cueEl=document.getElementById('tutoCue');
+  if(cueEl){ cueEl.textContent=cue; cueEl.className='cue '+cls; cueEl.style.display=cue?'':'none'; }
 }
 document.getElementById('miTuto').onclick=toggleTuto;
 let turbT=0;
