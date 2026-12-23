@@ -94,6 +94,21 @@
   #approach b{ font-size:15px; }
   #approach .hi{ color:#ff9a6a; } #approach .lo{ color:#6fd0ff; } #approach .ok{ color:#7fe0a0; }
   body.mobile #approach{ font-size:14px; top:44px; }
+  /* didacticiel d'approche */
+  #tuto{ position:absolute; top:70px; left:50%; transform:translateX(-50%); z-index:13; display:none;
+    width:min(540px,96vw); background:rgba(9,15,30,.95); border:1px solid rgba(120,160,220,.5);
+    border-radius:12px; padding:9px 12px; color:#e8eefc; box-shadow:0 10px 30px rgba(0,0,0,.5); }
+  body.mobile #tuto{ top:112px; width:min(560px,97vw); padding:8px 10px; }
+  #tuto .th{ display:flex; justify-content:space-between; align-items:center; gap:8px; margin-bottom:5px; }
+  #tuto .th b{ color:#9fd0ff; font-size:13.5px; } #tuto .step{ color:#ffd479; font-weight:700; font-size:14px; }
+  #tuto .tx{ cursor:pointer; pointer-events:auto; background:rgba(40,54,86,.85); border-radius:7px; padding:3px 9px; font-size:12px; }
+  #tuto .chips{ display:flex; flex-wrap:wrap; gap:6px; margin:4px 0; }
+  #tuto .chip{ background:rgba(30,42,70,.7); border:1px solid rgba(120,150,200,.3); border-radius:7px; padding:3px 8px; font-size:12px; }
+  #tuto .chip b{ color:#8fe0ff; }
+  #tuto .tip{ font-size:12px; color:#cfe0ff; line-height:1.4; margin-top:3px; }
+  #tuto .cue{ font-size:12.5px; font-weight:700; margin-top:4px; }
+  #tuto .cue.ok{ color:#7fe0a0; } #tuto .cue.hi{ color:#ff9a6a; } #tuto .cue.lo{ color:#6fd0ff; }
+  body.mobile #tuto .chip,#tuto .tip,#tuto .cue{ font-size:12.5px; }
   /* carte GPS agrandie (plein ecran) */
   #gpsBig{ position:absolute; inset:0; z-index:18; display:none; background:rgba(5,8,16,.92); align-items:center; justify-content:center; }
   #gpsBigCanvas{ width:min(94vw,640px); height:min(80vh,580px); border-radius:14px; border:2px solid rgba(120,160,220,.5); background:#0a0c10; touch-action:none; }
@@ -153,8 +168,11 @@
   #cl .phc.full{ color:#7fe0a0; }
 
   /* carte preaffichage */
-  #pa{ position:absolute; top:56px; left:50%; transform:translateX(-50%); z-index:14; width:min(560px,94vw);
+  #pa{ position:absolute; top:52px; left:50%; transform:translateX(-50%); z-index:14; width:min(560px,94vw);
+    max-height:calc(100vh - 64px); overflow:auto; -webkit-overflow-scrolling:touch;
     background:rgba(9,15,30,.96); border:1px solid rgba(120,160,220,.45); border-radius:12px; padding:12px 14px; display:none; }
+  body.mobile #pa{ top:46px; max-height:calc(100vh - 54px); padding:10px 12px; }
+  body.mobile .patab{ font-size:11px; } body.mobile .patab th{ font-size:10px; } body.mobile .parel{ font-size:10.5px; }
   .pah{ display:flex; justify-content:space-between; align-items:center; margin-bottom:6px; }
   .pah b{ color:#9fd0ff; font-size:15px; }
   .paclose{ cursor:pointer; pointer-events:auto; color:#cdddf5; font-size:12px; background:rgba(40,54,86,.8); padding:4px 9px; border-radius:7px; }
@@ -224,6 +242,7 @@
     <div class="btn" id="bFull" title="Plein écran">&#9974;</div>
     <div class="btn" id="bMenu">&#9776; Menu</div>
     <div id="gmenu">
+      <div class="gmi" id="miTuto">&#128681; Approche guidée</div>
       <div class="gmi" id="miChk">&#9745; Checklist</div>
       <div class="gmi" id="miPre">&#9660; Préaffichage</div>
       <div class="gmi" id="miFail">&#9888; Pannes</div>
@@ -315,6 +334,7 @@
   </div>
 
   <div id="approach"></div>
+  <div id="tuto"></div>
   <div id="gpsBig"><canvas id="gpsBigCanvas"></canvas><div class="btn" id="gpsBigClose">Fermer la carte &#10005;</div></div>
 
   <div id="menu">
@@ -1640,6 +1660,18 @@ function gpsMap(ctx,x,y,w,h){
   const RL=RUNWAY.len/2, rdir=headingToDir(RUNWAY.heading);
   const a=P(rdir.x*RL,rdir.z*RL), b=P(-rdir.x*RL,-rdir.z*RL);
   ctx.strokeStyle='#cfd3da'; ctx.lineWidth=5; ctx.beginPath(); ctx.moveTo(a[0],a[1]); ctx.lineTo(b[0],b[1]); ctx.stroke();
+  // circuit guide (didacticiel) : tracé à suivre, segment courant en surbrillance
+  if(window.__tutoActive && window.__tutoWP && window.__tutoWP.length){
+    const WP=window.__tutoWP, idx=window.__tutoIdx||1;
+    for(let i=0;i<WP.length-1;i++){ const p0=P(WP[i].X,WP[i].Z), p1=P(WP[i+1].X,WP[i+1].Z);
+      const act=(i===idx-1);
+      ctx.strokeStyle= act?'#ffd21a':'rgba(255,210,26,.4)'; ctx.lineWidth= act?4:2.5;
+      ctx.setLineDash(act?[]:[6,5]); ctx.beginPath(); ctx.moveTo(p0[0],p0[1]); ctx.lineTo(p1[0],p1[1]); ctx.stroke(); }
+    ctx.setLineDash([]);
+    const tp=P(WP[Math.min(idx,WP.length-1)].X, WP[Math.min(idx,WP.length-1)].Z);
+    ctx.fillStyle='#ffd21a'; ctx.strokeStyle='#5a4a00'; ctx.lineWidth=1.5;
+    ctx.beginPath(); ctx.arc(tp[0],tp[1],4.5,0,7); ctx.fill(); ctx.stroke();
+  }
   // lieux nommes (LFER, Redon, Rennes...) : point+nom si visible, sinon fleche au bord
   PLACES.forEach(pl=>{
     const p=P(pl.x,pl.z);
@@ -1841,6 +1873,7 @@ function updatePapi(){ const P=window.__papi; if(!P) return;
   P.lights.forEach((L,i)=> L.material.color.setHex(glide>a[i]?0xffffff:0xff2a2a));
 }
 function updateApproach(){ const P=window.__papi, el=document.getElementById('approach'); if(!P||!el) return;
+  if(window.__tutoActive){ el.style.display='none'; return; }   // le didacticiel affiche deja les consignes
   const dx=P.x-state.pos.x, dz=P.z-state.pos.z, d=Math.hypot(dx,dz);
   const agl=state.pos.y-AC.gearHeight;
   const closing=(state.vel.x*dx+state.vel.z*dz)>0;
@@ -1850,6 +1883,94 @@ function updateApproach(){ const P=window.__papi, el=document.getElementById('ap
   let cls='ok', txt='SUR LE PLAN'; if(glide>5.1){ cls='hi'; txt='TROP HAUT'; } else if(glide<3.9){ cls='lo'; txt='TROP BAS'; }
   el.innerHTML='FINALE 04 &nbsp; <b>'+(d/1000).toFixed(1)+' km</b> &nbsp; '+Math.round(agl*3.281)+' ft sol &nbsp; <span class="'+cls+'">&#9679; '+txt+'</span> &nbsp; '+Math.round(state.ias)+' km/h';
 }
+
+// ===================================================================
+//  DIDACTICIEL D'APPROCHE (circuit vent arriere / base / finale)
+// ===================================================================
+let tutoActive=false, tutoIdx=1, tutoWP=[], tutoRdir=null;
+const TUTO_LEGS=[
+  { name:'Vent arrière', pwr:'3900 rpm', att:'-1 d', spd:'110-120', spdMid:115, vz:null, alt:1225,
+    tip:'Palier à 1000 ft sol, parallèle à la piste, piste sur votre gauche. Préparez la réduction au travers du seuil.' },
+  { name:'Réduction / base', pwr:'3300 rpm', att:'-3 d', spd:'100', spdMid:100, vz:'-400 ft/min', alt:null,
+    tip:'Au travers du seuil : réduisez, 1 cran de volets, débutez la descente, puis virez en étape de base.' },
+  { name:'Dernier virage', pwr:'3300 rpm', att:'-4 d', spd:'95', spdMid:95, vz:'-300 ft/min', alt:null,
+    tip:'Virez vers l’axe de piste. Surveillez la vitesse, ne descendez pas sous le plan.' },
+  { name:'Finale', pwr:'3300-3500', att:'-4/-5 d', spd:'90-100', spdMid:95, vz:'-200/-300 ft/min', alt:null,
+    tip:'Aligné sur l’axe. Visez les bandes d’aboutissement, plan ~4.5° (PAPI : 2 blancs + 2 rouges).' }
+];
+const TUTO_FLARE={ name:'Arrondi / toucher', pwr:'réduits', att:'cabrer doux', spd:'~75', spdMid:75, vz:null, alt:null,
+  tip:'Gaz réduits, arrondissez, laissez l’avion se poser en douceur sur le train principal.' };
+function buildPattern(){
+  const rdir=headingToDir(RUNWAY.heading); tutoRdir=rdir;
+  const side=new THREE.Vector3(rdir.z,0,-rdir.x);   // cote gauche du circuit (piste à gauche en vent arrière)
+  const RL=RUNWAY.len/2, W=1000;
+  const yAlt = ft=> (ft-FIELD_ELEV_FT)/M2FT;
+  function wp(f,s,yy){ const p=rdir.clone().multiplyScalar(f).add(side.clone().multiplyScalar(s)); return {X:p.x,Z:p.z,y:yy}; }
+  tutoWP=[
+    wp(RL+600,  W, yAlt(1225)),   // 0 entrée vent arrière
+    wp(-RL,     W, yAlt(1225)),   // 1 travers seuil 04 (réduire, descendre)
+    wp(-RL-1100,W, yAlt(1000)),   // 2 virage base
+    wp(-RL-1800,0, yAlt(650)),    // 3 établi finale (axe)
+    wp(-RL,     0, AC.gearHeight) // 4 seuil 04
+  ];
+  window.__tutoWP=tutoWP;
+}
+function startTuto(){
+  buildPattern(); tutoActive=true; window.__tutoActive=true; tutoIdx=1; window.__tutoIdx=1;
+  const A=tutoWP[0], dw=tutoRdir.clone().multiplyScalar(-1);   // sens vent arrière = opposé 04
+  state.pos.set(A.X, A.y, A.Z);
+  state.vel.copy(dw.clone().multiplyScalar(115*KMH)); state.vel.y=0;
+  const q=new THREE.Quaternion(); q.setFromUnitVectors(new THREE.Vector3(0,0,-1), dw); state.quat.copy(q);
+  setSystems(true); state.rpm=3900; state.throttle=0.55; state.flaps=1; state.onGround=false;
+  state.sys.parkBrake=false; state.sys.trim=-1; state.crashed=false; state.paused=false;
+  state.headYaw=0; state.headPitch=0;
+  if(window.syncPanels) syncPanels();
+  document.getElementById('mc').style.display='block';
+  menuOpen=false; document.getElementById('menu').style.display='none';
+  banner('Approche guidée : suivez le tracé jaune sur le GPS');
+  last=performance.now();
+}
+function stopTuto(){ tutoActive=false; window.__tutoActive=false;
+  const el=document.getElementById('tuto'); if(el) el.style.display='none'; }
+function toggleTuto(){ closeGMenu(); tutoActive?stopTuto():startTuto(); }
+function updateTuto(){
+  const el=document.getElementById('tuto'); if(!el) return;
+  if(!tutoActive){ el.style.display='none'; return; }
+  el.style.display='block';
+  const agl=state.pos.y-AC.gearHeight;
+  // capture du prochain point du circuit
+  if(tutoIdx<tutoWP.length-1){
+    const t=tutoWP[tutoIdx], dh=Math.hypot(state.pos.x-t.X, state.pos.z-t.Z);
+    if(dh < (tutoIdx>=tutoWP.length-2?300:260)) tutoIdx++;
+  }
+  window.__tutoIdx=tutoIdx;
+  // etape courante
+  let leg, step;
+  if(state.onGround && state.ias<30){ leg={name:'Posé !',pwr:'—',att:'—',spd:'—',vz:null,alt:null,tip:'Atterrissage terminé. Bravo. Relancez l’approche depuis le Menu pour recommencer.'}; step='FIN'; }
+  else if(tutoIdx>=tutoWP.length-1 && agl<18){ leg=TUTO_FLARE; step='5/5'; }
+  else { const li=Math.min(tutoIdx-1,TUTO_LEGS.length-1); leg=TUTO_LEGS[li]; step=(li+1)+'/5'; }
+  // consigne live (vitesse, et altitude en vent arrière)
+  let cue='', cls='ok';
+  if(leg.spdMid){ const dvs=state.ias-leg.spdMid;
+    if(dvs>14){ cls='hi'; cue='Trop rapide : réduisez / cabrez un peu.'; }
+    else if(dvs<-12){ cls='lo'; cue='Trop lent : rendez la main, attention au décrochage.'; }
+    else { cls='ok'; cue='Vitesse bonne.'; } }
+  if(leg.alt){ const df=altFt()-leg.alt;
+    if(df>120){ cls='hi'; cue='Trop haut pour le palier ('+Math.round(altFt())+' ft).'; }
+    else if(df<-120){ cls='lo'; cue='Trop bas ('+Math.round(altFt())+' ft), remettez du palier.'; } }
+  const chips='<span class="chip">Puissance <b>'+leg.pwr+'</b></span>'
+    +'<span class="chip">Assiette <b>'+leg.att+'</b></span>'
+    +'<span class="chip">Vitesse <b>'+leg.spd+'</b> km/h</span>'
+    +(leg.vz?'<span class="chip">Vz <b>'+leg.vz+'</b></span>':'');
+  el.innerHTML='<div class="th"><b>&#128681; Approche guidée &middot; <span class="step">'+step+'</span></b>'
+    +'<span class="tx" id="tutoClose">Arrêter &#10005;</span></div>'
+    +'<div class="step" style="font-size:15px;margin-bottom:2px">'+leg.name+'</div>'
+    +'<div class="chips">'+chips+'</div>'
+    +'<div class="tip">'+leg.tip+'</div>'
+    +(cue?'<div class="cue '+cls+'">'+cue+'</div>':'');
+  const cb=document.getElementById('tutoClose'); if(cb) cb.onclick=stopTuto;
+}
+document.getElementById('miTuto').onclick=toggleTuto;
 let turbT=0;
 function stepPhysics(dt){
   if(state.paused||state.crashed) return;
@@ -2138,7 +2259,7 @@ function loop(now){
   if(cockpit) drawPanel3D();
   renderer.render(scene,camera);
   if(gpsBigOpen) drawGpsBig();
-  updatePapi(); updateApproach();
+  updatePapi(); updateApproach(); updateTuto();
   updateHUD();
   if(!cockpit) drawGauges();
   updateAudio();
