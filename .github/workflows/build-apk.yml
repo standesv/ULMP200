@@ -49,9 +49,21 @@ jobs:
           name: p200-sim-apk
           path: p200-sim.apk
 
-      - name: Publier l'APK dans une release
+      - name: Horodatage
+        id: ts
+        run: echo "date=$(date -u +'%Y-%m-%d %H:%M')" >> "$GITHUB_OUTPUT"
+
+      - name: Lien stable (toujours le dernier APK)
         uses: softprops/action-gh-release@v2
         with:
           tag_name: build-latest
           name: Dernier APK (build auto)
+          files: p200-sim.apk
+
+      - name: Nouveau release a chaque amelioration
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: build-${{ github.run_number }}
+          name: "Amelioration #${{ github.run_number }} - ${{ steps.ts.outputs.date }} UTC"
+          body: ${{ github.event.head_commit.message }}
           files: p200-sim.apk
