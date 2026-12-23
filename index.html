@@ -102,8 +102,11 @@
     width:min(540px,96vw); background:rgba(9,15,30,.95); border:1px solid rgba(120,160,220,.5);
     border-radius:12px; padding:9px 12px; color:#e8eefc; box-shadow:0 10px 30px rgba(0,0,0,.5); }
   body.mobile #tuto{ top:112px; width:min(560px,97vw); padding:8px 10px; }
-  #tuto.min{ width:min(360px,80vw); padding:7px 11px; opacity:.96; }
-  body.mobile #tuto.min{ width:min(380px,82vw); }
+  #tuto.min{ width:auto; max-width:min(520px,94vw); padding:4px 8px; background:transparent; border-color:transparent;
+    box-shadow:none; backdrop-filter:none; text-shadow:0 1px 3px rgba(0,0,0,.9), 0 0 2px rgba(0,0,0,.8); }
+  #tuto.min .th{ margin-bottom:2px; } #tuto.min .tip{ color:#eaf2ff; }
+  #tuto.min .tx{ background:rgba(20,30,52,.6); }
+  body.mobile #tuto.min{ max-width:min(540px,96vw); }
   #tuto .th{ display:flex; justify-content:space-between; align-items:center; gap:8px; margin-bottom:5px; }
   #tuto .th b{ color:#9fd0ff; font-size:13.5px; } #tuto .step{ color:#ffd479; font-weight:700; font-size:14px; }
   #tuto .tx{ cursor:pointer; pointer-events:auto; background:rgba(40,54,86,.85); border-radius:7px; padding:3px 9px; font-size:12px; }
@@ -382,7 +385,7 @@
         <button class="btn big" id="bStart">Demarrer le vol</button>
         <label class="btn" style="display:flex;align-items:center;gap:8px"><input type="checkbox" id="chkTilt"> Pilotage par inclinaison (mobile)</label>
       </div>
-      <p style="margin-top:12px"><small class="note">Prototype d'entrainement. Ne remplace ni la formation reelle, ni le manuel de vol, ni les consignes du club. Donnees terrain (QFU, piste) a confirmer sur la carte VAC officielle.</small></p>
+      <p style="margin-top:12px"><small class="note">Prototype d'entrainement. Ne remplace ni la formation reelle, ni le manuel de vol, ni les consignes du club. Donnees terrain (QFU, piste) a confirmer sur la carte VAC officielle. &nbsp;<b style="color:#6a86b5">Version 2026-12-24 b</b></small></p>
     </div>
   </div>
   <div id="debrief"><div class="d">
@@ -607,7 +610,7 @@ const terrain = new THREE.Group(); scene.add(terrain);
     const roof=new THREE.Mesh(new THREE.CylinderGeometry(7,7,22.4,12,1,false,0,Math.PI),
       new THREE.MeshLambertMaterial({color:0x8a9099}));
     roof.rotation.z=Math.PI/2; roof.position.y=7; g.add(roof);
-    g.position.set(px,0,pz); g.rotation.y=rot; terrain.add(g);
+    g.position.set(px,-0.6,pz); g.rotation.y=rot; terrain.add(g);   // base legerement enfoncee : la face du bas n'est plus coplanaire au sol (anti-scintillement)
   }
   const base=dir.clone().multiplyScalar(-RUNWAY.len/2+170).add(perp.clone().multiplyScalar(110));
   hangar(base.x,base.z, THREE.MathUtils.degToRad(-hd), 0xb7bcc4);
@@ -662,7 +665,7 @@ const terrain = new THREE.Group(); scene.add(terrain);
   const tower=new THREE.Mesh(new THREE.BoxGeometry(3,6,3), new THREE.MeshLambertMaterial({color:0xe6e0d2}));
   tower.position.set(5,3,0); club.add(tower);
   const cp=dir.clone().multiplyScalar(-RUNWAY.len/2+150).add(perp.clone().multiplyScalar(70));
-  club.position.set(cp.x,0,cp.z); club.rotation.y=THREE.MathUtils.degToRad(-hd); terrain.add(club);
+  club.position.set(cp.x,-0.6,cp.z); club.rotation.y=THREE.MathUtils.degToRad(-hd); terrain.add(club);   // base enfoncee (anti-scintillement)
 
   // quelques ULM parques sur l'aire
   function parked(px,pz,col){ const g=new THREE.Group();
@@ -699,8 +702,9 @@ const terrain = new THREE.Group(); scene.add(terrain);
 })();
 
 // ---- villages bretons : Redon, Rennes, Bains-sur-Oust + hameaux + riviere ----
+// (bases enfoncees de 0.6 m via g.position.y plus bas : evite le scintillement sol/batiment)
 (function landscape(){
-  const g=new THREE.Group();
+  const g=new THREE.Group(); g.position.y=-0.6;
   const wallCols=[0xdcd3c3,0xe6ddcd,0xcfc6b4,0xd3cabc,0xc7cdd2,0xe8e2d6].map(c=>new THREE.MeshLambertMaterial({color:c}));
   const roofCols=[0x8a4332,0x9c5540,0x7a3e30,0x6a5a54,0x586069,0x4f5862].map(c=>new THREE.MeshLambertMaterial({color:c}));
   const stone=new THREE.MeshLambertMaterial({color:0xcfc7b4});
@@ -2161,7 +2165,7 @@ function stepPhysics(dt){
       // manuel : l'avion reste naturellement stable en virage (girouette + coordination de base),
       // le palonnier sert a affiner la bille, contrer le lacet inverse et gerer le vent de travers.
       // (sans le terme 'turn', l'avion derapait a outrance, perdait sa vitesse et decrochait)
-      yawRate = turn*0.9 + (kYaw*0.6 - rollRate*0.35 - beta*0.7)*eff;
+      yawRate = turn + (kYaw*0.7 - rollRate*0.20 - beta*0.5)*eff;
     }
     if(stalled){ pitchRate -= 0.5*eff; rollRate*=0.5; }       // abattee au decrochage
   }

@@ -1,6 +1,6 @@
 // Service worker : "reseau d'abord" pour la page et les scripts (les nouveautes arrivent
 // automatiquement quand on est en ligne), cache pour le hors-ligne apres la 1ere visite.
-const CACHE = 'p200-sim-v3';
+const CACHE = 'p200-sim-v4';
 const ASSETS = ['./', './index.html', './three.module.js', './manifest.json', './icon-192.png', './icon-512.png'];
 
 self.addEventListener('install', e => {
