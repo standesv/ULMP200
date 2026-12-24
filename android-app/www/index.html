@@ -262,7 +262,7 @@
 
   <div id="hud">
     <div class="hudbox">IAS <b><span id="hIas">0</span></b></div>
-    <div class="hudbox">ALT <b><span id="hAlt">0</span></b></div>
+    <div class="hudbox">SOL <b><span id="hAlt">0</span></b> ft</div>
     <div class="hudbox">Vz <b><span id="hVs">0</span></b></div>
     <div class="hudbox">RPM <b><span id="hRpm">0</span></b></div>
     <div class="hudbox">CAP <b><span id="hHdg">000</span>&deg;</b></div>
@@ -425,7 +425,7 @@
         <p style="margin-top:6px"><small class="note"><b>Regarder dans le cockpit :</b> <b>maintenez le clic et glissez</b> la souris. <kbd>Espace</kbd> recentre. <b>Un clic simple</b> actionne une commande (interrupteurs, cle magnetos, DEMARREUR, volets, frein de parc, starter, parachute). <b>Decollage :</b> plein gaz (<kbd>Maj</kbd>), a 80 km/h tirer le manche. Sur mobile : glisser pour regarder, taper pour actionner.</small></p>
       </div>
 
-      <p style="margin-top:12px"><small class="note">Prototype d'entrainement. Ne remplace ni la formation reelle, ni le manuel de vol, ni les consignes du club. Donnees terrain (QFU, piste) a confirmer sur la carte VAC officielle. &nbsp;<b style="color:#6a86b5">Version 2026-12-24 k</b></small></p>
+      <p style="margin-top:12px"><small class="note">Prototype d'entrainement. Ne remplace ni la formation reelle, ni le manuel de vol, ni les consignes du club. Donnees terrain (QFU, piste) a confirmer sur la carte VAC officielle. &nbsp;<b style="color:#6a86b5">Version 2026-12-24 l</b></small></p>
       </div>
     </div>
   </div>
@@ -823,7 +823,7 @@ const terrain = new THREE.Group(); scene.add(terrain);
     {w:13, main:true, v:D},                                         // D departementale (repere principal, sud du terrain)
     {w:7,  v:[[-720,250],[-500,360],[-430,500],[-430,548]]},        // route LE PORTAIL -> la Verdiere
     {w:6,  v:[[400,120],[230,100],[70,85]]},                        // route de l'aerodrome (D -> apron/hangars)
-    {w:6,  v:[[70,85],[110,-150],[138,-430]]},                      // desserte le Pavillon (N)
+    {w:6,  v:[[70,85],[320,-60],[430,-230],[260,-360],[138,-430]]}, // desserte le Pavillon (N) : contourne le bout de piste, ne la traverse pas
     {w:6,  v:[[-500,360],[-515,108],[-430,-120]]},                  // la Chaudronnette (O)
     {w:9,  v:[[-1150,830],[-1600,500],[-1300,-150]]},               // vers Bains-sur-Oust (O)
     {w:9,  v:[[-1850,1150],[-2100,1800],[-2400,2600]]},             // D vers Redon (SO)
@@ -945,7 +945,7 @@ scene.add(aircraft);
   const ep=new THREE.Mesh(new THREE.BoxGeometry(2.5,0.045,0.24),metal); ep.position.z=0.12; elev.add(ep);
   elev.position.set(0,0.10,2.66); aircraft.add(elev); ctl.elev=elev;
   // derive effilee (plan vertical) : construite comme surface puis dressee
-  const fin=taperSurf(0.95,0.5,0.95,-0.32,0.07,white); fin.rotation.x=Math.PI/2; fin.rotation.y=Math.PI/2; fin.position.set(0,0.46,2.08); aircraft.add(fin);
+  const fin=taperSurf(0.95,0.5,1.0,-0.34,0.07,white); fin.rotation.z=Math.PI/2; fin.position.set(0,0.12,2.06); aircraft.add(fin);   // derive VERTICALE (envergure vers le haut)
   const rud=new THREE.Group();
   const rp=new THREE.Mesh(new THREE.BoxGeometry(0.05,0.8,0.26),metal); rp.position.z=0.13; rud.add(rp);
   rud.position.set(0,0.52,2.68); aircraft.add(rud); ctl.rud=rud;
@@ -2106,15 +2106,29 @@ function updateTuto(){
   }
   else if(tutoIdx>=tutoWP.length-1 && agl<18){ leg=TUTO_FLARE; step='5/5'; }
   else { const li=Math.min(tutoIdx-1,TUTO_LEGS.length-1); leg=TUTO_LEGS[li]; step=(li+1)+'/5'; }
-  // consigne live (vitesse, et altitude en vent arrière)
+  // consigne live : TOUJOURS une direction vers le prochain point (pour suivre / rejoindre le plan),
+  // puis un avis vitesse/altitude. Ne s'arrete jamais : si on sort du plan, dit comment y revenir.
   let cue='', cls='ok';
-  if(leg.spdMid){ const dvs=state.ias-leg.spdMid;
-    if(dvs>14){ cls='hi'; cue='Trop rapide : réduisez / cabrez un peu.'; }
-    else if(dvs<-12){ cls='lo'; cue='Trop lent : rendez la main, attention au décrochage.'; }
-    else { cls='ok'; cue='Vitesse bonne.'; } }
-  if(leg.alt){ const df=altFt()-leg.alt;
-    if(df>120){ cls='hi'; cue='Trop haut pour le palier ('+Math.round(altFt())+' ft).'; }
-    else if(df<-120){ cls='lo'; cue='Trop bas ('+Math.round(altFt())+' ft), remettez du palier.'; } }
+  const onGroundStop = state.onGround && state.ias<30;
+  if(onGroundStop){ cue=leg.tip||''; cls=(step==='FIN')?'ok':'hi'; }
+  else {
+    const tgt=tutoWP[Math.min(tutoIdx,tutoWP.length-1)];
+    if(tgt){
+      const dx=tgt.X-state.pos.x, dz=tgt.Z-state.pos.z;
+      const brg=(Math.atan2(dx,-dz)*180/Math.PI+360)%360, hdg=headingDeg();
+      let rel=((brg-hdg+540)%360)-180;                       // ecart cap (-180..180)
+      const dist=Math.hypot(dx,dz), dkm=(dist/1000).toFixed(dist<9500?1:0)+' km';
+      if(Math.abs(rel)>25){ cls='hi'; cue='Hors plan : tournez à '+(rel>0?'DROITE':'GAUCHE')+' (prochain point '+Math.round(Math.abs(rel))+'°, '+dkm+').'; }
+      else if(Math.abs(rel)>8){ cls='lo'; cue='Ajustez à '+(rel>0?'droite':'gauche')+' vers le prochain point ('+dkm+').'; }
+      else { cls='ok'; cue='Dans l\'axe du prochain point ('+dkm+').'; }
+    }
+    if(leg.spdMid){ const dvs=state.ias-leg.spdMid;
+      if(dvs>16){ cls='hi'; cue+=' · Trop rapide, réduisez.'; }
+      else if(dvs<-14){ cls='lo'; cue+=' · Trop lent, décrochage.'; } }
+    if(leg.alt){ const df=altFt()-leg.alt;
+      if(df>140){ cls='hi'; cue+=' · Trop haut ('+Math.round(altFt())+' ft).'; }
+      else if(df<-140){ cls='lo'; cue+=' · Trop bas ('+Math.round(altFt())+' ft).'; } }
+  }
   // reconstruire la structure UNIQUEMENT si l'etape ou le mode change (sinon le bouton
   // serait recree 60 fois/s et deviendrait incliquable) ; la consigne live est maj chaque frame
   const key=step+'|'+leg.name+'|'+(tutoMin?'m':'f');
@@ -2318,7 +2332,8 @@ function stepPhysics(dt){
     const tgtGround = Math.max(0,kPitch)*0.27*rotAuth;   // assiette visee au sol (jusqu'a ~15.5 deg : decolle bien a Vr 80 en tirant)
     pitchRate = THREE.MathUtils.clamp((tgtGround - pitch)*3.2, -1.3, (aoaMax-pitch)*2.6);
     // roulette de nez + girouette (vent de travers : le nez part dans le vent, a corriger au palonnier)
-    yawRate   = kYaw*0.7 - (state.sys.rudderAuto?0:beta*0.55);
+    const steerAuth = THREE.MathUtils.clamp(V/6,0,1);   // au sol : les palonniers n'agissent que si l'avion avance
+    yawRate   = kYaw*0.7*steerAuth - (state.sys.rudderAuto?0:beta*0.55);
   } else {
     // ASSIETTE COMMANDEE : on vise une inclinaison et une assiette, l'avion s'y tient
     // (roulis a droite = rollAngle negatif, d'ou le signe de targetBank)
@@ -2433,7 +2448,7 @@ function toggleSound(){ audioOn=!audioOn; initAudio(); if(audio&&audio.ctx.state
 function updateHUD(){
   const power=elecOn(); const now=performance.now();
   document.getElementById('hIas').textContent=Math.round(state.ias);
-  document.getElementById('hAlt').textContent=Math.round(altFt());
+  document.getElementById('hAlt').textContent=Math.max(0,Math.round((state.pos.y-AC.gearHeight)*M2FT));  // hauteur sol (AGL)
   document.getElementById('hVs').textContent=Math.round(state.vs/10)*10;
   document.getElementById('hHdg').textContent=String(Math.round(headingDeg())%360).padStart(3,'0');
   document.getElementById('hRpm').textContent=power?Math.round(state.rpm/10)*10:'---';
