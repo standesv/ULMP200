@@ -397,7 +397,7 @@
         <button class="btn big" id="bStart">Demarrer le vol</button>
         <label class="btn" style="display:flex;align-items:center;gap:8px"><input type="checkbox" id="chkTilt"> Pilotage par inclinaison (mobile)</label>
       </div>
-      <p style="margin-top:12px"><small class="note">Prototype d'entrainement. Ne remplace ni la formation reelle, ni le manuel de vol, ni les consignes du club. Donnees terrain (QFU, piste) a confirmer sur la carte VAC officielle. &nbsp;<b style="color:#6a86b5">Version 2026-12-24 f</b></small></p>
+      <p style="margin-top:12px"><small class="note">Prototype d'entrainement. Ne remplace ni la formation reelle, ni le manuel de vol, ni les consignes du club. Donnees terrain (QFU, piste) a confirmer sur la carte VAC officielle. &nbsp;<b style="color:#6a86b5">Version 2026-12-24 h</b></small></p>
     </div>
   </div>
   <div id="debrief"><div class="d">
@@ -475,14 +475,14 @@ renderer.toneMappingExposure = 1.12;
 
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(0x8fb6e6);
-scene.fog = new THREE.Fog(0xcdddf0, 2600, 16000);     // brume d'horizon plus claire, portee etendue
+scene.fog = new THREE.Fog(0xcdddf0, 3800, 17000);     // brume reculee : laisse voir le relief de moyenne distance
 
 const camera = new THREE.PerspectiveCamera(62, 1, 0.3, 20000);
 
 // lumieres
-const hemi = new THREE.HemisphereLight(0xcfe3ff, 0x5a6b4a, 0.95);
+const hemi = new THREE.HemisphereLight(0xcfe3ff, 0x5a6b4a, 0.72);
 scene.add(hemi);
-const sun = new THREE.DirectionalLight(0xfff2d8, 1.15);
+const sun = new THREE.DirectionalLight(0xfff2d8, 1.45);
 sun.position.set(-1600, 1400, 1800);
 scene.add(sun);
 const sunBack = new THREE.DirectionalLight(0xbcd0ff, 0.25); sunBack.position.set(1200,600,-1400); scene.add(sunBack);
@@ -570,10 +570,39 @@ function groundTexture(){
   const t=new THREE.CanvasTexture(c); t.wrapS=t.wrapT=THREE.RepeatWrapping; t.repeat.set(55,55);
   t.anisotropy=8; return t;
 }
-const ground = new THREE.Mesh(
-  new THREE.PlaneGeometry(40000,40000),
-  new THREE.MeshLambertMaterial({ map:groundTexture() })
-);
+// ---- relief du terrain (bocage breton + bassin de Redon vers le SO) ----
+// Le coeur (tout le circuit et l'approche) reste parfaitement plat a y=0 : l'avion
+// se pose sur la piste plane. Le relief se developpe au-dela et monte vers l'horizon.
+function terrainH(x,z){
+  // zone plate ELLIPTIQUE allongee le long de la piste 04/22 : les deux axes
+  // d'approche et les abords immediats restent plats ; le relief monte sur les cotes et au loin.
+  const al=0.7071*(x-z), lat=0.7071*(x+z);             // le long / en travers de la piste
+  const rr=Math.hypot(al/2.3, lat);                    // ellipse allongee le long de la piste
+  let k=(rr-1100)/1150; if(k<0)k=0; else if(k>1)k=1; k=k*k*(3-2*k);
+  let h=0;
+  if(k>0){
+    h = Math.sin(x*0.00050+1.3)*Math.cos(z*0.00055-0.7)*60     // collines bocageres
+      + Math.sin(x*0.00112-2.1)*Math.cos(z*0.00101+1.9)*30
+      + Math.sin((x+z)*0.00076+0.4)*18
+      + Math.sin((x-z)*0.00130-1.1)*11
+      + 54;                                                     // relevement general
+    h += 150*Math.exp(-Math.pow((z+2700)/1500,2))*Math.exp(-Math.pow((x-1000)/4500,2)); // coteau marque au N/NE
+    h += 105*Math.exp(-Math.pow((x-4000)/2100,2));             // coteau a l'est
+    h *= k;
+  }
+  // bassin de Redon (confluence, SO) : creux marque, mais nul pres du terrain
+  const r=Math.hypot(x,z); let kb=(r-1900)/1200; if(kb<0)kb=0; else if(kb>1)kb=1; kb=kb*kb*(3-2*kb);
+  const dR=Math.hypot(x+2400, z-2600);
+  h += -140*Math.exp(-(dR*dR)/(2300*2300))*kb;
+  return h;
+}
+window.__terrainH=terrainH;
+const groundGeo=new THREE.PlaneGeometry(40000,40000,200,200);
+(function displace(){ const p=groundGeo.attributes.position;
+  // apres rotation.x=-PI/2 : x local -> X monde, y local -> -Z monde, z local -> hauteur
+  for(let i=0;i<p.count;i++){ p.setZ(i, terrainH(p.getX(i), -p.getY(i))); }
+  p.needsUpdate=true; groundGeo.computeVertexNormals(); })();
+const ground = new THREE.Mesh(groundGeo, new THREE.MeshLambertMaterial({ map:groundTexture() }));
 ground.rotation.x = -Math.PI/2; ground.position.y = 0; scene.add(ground);
 
 // repere monde : X est, Z sud (nord = -Z). Cap 0 = nord = -Z.
@@ -719,7 +748,7 @@ const terrain = new THREE.Group(); scene.add(terrain);
 // piste 04/22, routes departementales pres des seuils, desserte de Bains-sur-Oust A l'ouest,
 // route en lacet au sud, la Vilaine au sud-ouest vers Redon. Maisons alignEes le long des routes.
 (function landscape(){
-  const g=new THREE.Group(); g.position.y=-0.6;   // batiments legerement enfonces (anti-scintillement de base)
+  const g=new THREE.Group(); g.position.y=0;   // les bases suivent le relief (gy ci-dessous), enfoncees de 0.6 m (anti-scintillement)
   const wallCols=[0xdcd3c3,0xe6ddcd,0xcfc6b4,0xd3cabc,0xc7cdd2,0xe8e2d6].map(c=>new THREE.MeshLambertMaterial({color:c}));
   const roofCols=[0x8a4332,0x9c5540,0x7a3e30,0x6a5a54,0x586069,0x4f5862].map(c=>new THREE.MeshLambertMaterial({color:c}));
   const stone=new THREE.MeshLambertMaterial({color:0xcfc7b4});
@@ -727,23 +756,26 @@ const terrain = new THREE.Group(); scene.add(terrain);
   const concrete=[0xbfc4cb,0xd0cfc9,0xb2bac2,0xc8c3b8].map(c=>new THREE.MeshLambertMaterial({color:c}));
   const pick=a=>a[(Math.random()*a.length)|0];
   const onRwy=(x,z)=>{ const al=0.7071*(x-z), lat=0.7071*(x+z); return Math.abs(al)<RUNWAY.len/2+50 && Math.abs(lat)<45; };
-  function house(px,pz,w,dep,h,roofH,rot){ if(onRwy(px,pz))return;
-    const body=new THREE.Mesh(new THREE.BoxGeometry(w,h,dep), pick(wallCols)); body.position.set(px,h/2,pz); body.rotation.y=rot||0; g.add(body);
+  function house(px,pz,w,dep,h,roofH,rot){ if(onRwy(px,pz))return; const gy=terrainH(px,pz)-0.6;
+    const body=new THREE.Mesh(new THREE.BoxGeometry(w,h,dep), pick(wallCols)); body.position.set(px,gy+h/2,pz); body.rotation.y=rot||0; g.add(body);
     const roof=new THREE.Mesh(new THREE.ConeGeometry(Math.max(w,dep)*0.70,roofH,4), pick(roofCols));
-    roof.rotation.y=(rot||0)+Math.PI/4; roof.position.set(px,h+roofH/2,pz); g.add(roof);
+    roof.rotation.y=(rot||0)+Math.PI/4; roof.position.set(px,gy+h+roofH/2,pz); g.add(roof);
   }
-  function church(px,pz){
-    const nave=new THREE.Mesh(new THREE.BoxGeometry(9,7,16), stone); nave.position.set(px,3.5,pz); g.add(nave);
-    const roof=new THREE.Mesh(new THREE.ConeGeometry(7,4,4), slate); roof.rotation.y=Math.PI/4; roof.position.set(px,9,pz); roof.scale.set(0.75,1,1.6); g.add(roof);
-    const tower=new THREE.Mesh(new THREE.BoxGeometry(5,15,5), stone); tower.position.set(px,7.5,pz-9); g.add(tower);
-    const spire=new THREE.Mesh(new THREE.ConeGeometry(3.4,11,4), slate); spire.rotation.y=Math.PI/4; spire.position.set(px,20.5,pz-9); g.add(spire);
+  function church(px,pz){ const gy=terrainH(px,pz)-0.6;
+    const nave=new THREE.Mesh(new THREE.BoxGeometry(9,7,16), stone); nave.position.set(px,gy+3.5,pz); g.add(nave);
+    const roof=new THREE.Mesh(new THREE.ConeGeometry(7,4,4), slate); roof.rotation.y=Math.PI/4; roof.position.set(px,gy+9,pz); roof.scale.set(0.75,1,1.6); g.add(roof);
+    const tower=new THREE.Mesh(new THREE.BoxGeometry(5,15,5), stone); tower.position.set(px,gy+7.5,pz-9); g.add(tower);
+    const spire=new THREE.Mesh(new THREE.ConeGeometry(3.4,11,4), slate); spire.rotation.y=Math.PI/4; spire.position.set(px,gy+20.5,pz-9); g.add(spire);
   }
   const waterM=new THREE.MeshLambertMaterial({color:0x3a6a90, polygonOffset:true, polygonOffsetFactor:-1, polygonOffsetUnits:-1});
   const roadM=new THREE.MeshLambertMaterial({color:0x45484e, polygonOffset:true, polygonOffsetFactor:-1, polygonOffsetUnits:-1});
   function ribbon(pts,w,mat,yy,sy){ const v=pts.map(p=>new THREE.Vector3(p[0],0,p[1]));
     const curve=new THREE.CatmullRomCurve3(v);
     const geo=new THREE.TubeGeometry(curve, Math.max(10,pts.length*7), (w||8)/2, 6, false);
-    const m=new THREE.Mesh(geo,mat); m.scale.set(1,sy||0.02,1); m.position.y=yy; scene.add(m); return m; }
+    const pa=geo.attributes.position, s=(sy||0.02);   // aplatit la section ET suit le relief
+    for(let i=0;i<pa.count;i++){ pa.setY(i, pa.getY(i)*s + terrainH(pa.getX(i), pa.getZ(i))); }
+    pa.needsUpdate=true; geo.computeVertexNormals();
+    const m=new THREE.Mesh(geo,mat); m.position.y=yy||0; scene.add(m); return m; }
   function roadHouses(pts, step, prob){
     for(let i=0;i<pts.length-1;i++){ const [x1,z1]=pts[i],[x2,z2]=pts[i+1];
       const dx=x2-x1,dz=z2-z1,L=Math.hypot(dx,dz); if(L<1)continue;
@@ -792,13 +824,13 @@ const terrain = new THREE.Group(); scene.add(terrain);
     for(let i=0;i<170;i++){ const a=Math.random()*6.28, r=Math.pow(Math.random(),0.7)*1500;
       const px=cx+Math.cos(a)*r, pz=cz+Math.sin(a)*r;
       if(Math.random()<0.22){ const h=14+Math.random()*30; const b=new THREE.Mesh(new THREE.BoxGeometry(9+Math.random()*12,h,9+Math.random()*12), pick(concrete));
-        b.position.set(px,h/2,pz); g.add(b); } else house(px,pz,6+Math.random()*6,6+Math.random()*6,4+Math.random()*3.5,2.4+Math.random()*2.2,Math.random()*6.28); }
+        b.position.set(px,terrainH(px,pz)-0.6+h/2,pz); g.add(b); } else house(px,pz,6+Math.random()*6,6+Math.random()*6,4+Math.random()*3.5,2.4+Math.random()*2.2,Math.random()*6.28); }
     church(cx,cz); })();
   scene.add(g);
   // --- la Vilaine (SO, vers Redon) + etangs (dont celui de la Verdiere) ---
   ribbon([[-4200,900],[-3300,1700],[-2600,2500],[-2250,3200],[-1800,4300],[-1300,5600]], 70, new THREE.MeshLambertMaterial({color:0x3f6d93}), 0.30, 0.03);
   const lakeV=new THREE.Mesh(new THREE.CircleGeometry(55,20), waterM); lakeV.rotation.x=-Math.PI/2; lakeV.position.set(-470,0.12,610); lakeV.scale.set(1.3,1,0.7); scene.add(lakeV);
-  const lakeR=new THREE.Mesh(new THREE.CircleGeometry(220,32), waterM); lakeR.rotation.x=-Math.PI/2; lakeR.position.set(-3050,0.12,2050); lakeR.scale.set(1.4,1,0.8); scene.add(lakeR);
+  const lakeR=new THREE.Mesh(new THREE.CircleGeometry(220,32), waterM); lakeR.rotation.x=-Math.PI/2; lakeR.position.set(-3050,terrainH(-3050,2050)+0.12,2050); lakeR.scale.set(1.4,1,0.8); scene.add(lakeR);
 })();
 
 // ---- nuages ----
