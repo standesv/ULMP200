@@ -397,7 +397,7 @@
         <button class="btn big" id="bStart">Demarrer le vol</button>
         <label class="btn" style="display:flex;align-items:center;gap:8px"><input type="checkbox" id="chkTilt"> Pilotage par inclinaison (mobile)</label>
       </div>
-      <p style="margin-top:12px"><small class="note">Prototype d'entrainement. Ne remplace ni la formation reelle, ni le manuel de vol, ni les consignes du club. Donnees terrain (QFU, piste) a confirmer sur la carte VAC officielle. &nbsp;<b style="color:#6a86b5">Version 2026-12-24 e</b></small></p>
+      <p style="margin-top:12px"><small class="note">Prototype d'entrainement. Ne remplace ni la formation reelle, ni le manuel de vol, ni les consignes du club. Donnees terrain (QFU, piste) a confirmer sur la carte VAC officielle. &nbsp;<b style="color:#6a86b5">Version 2026-12-24 f</b></small></p>
     </div>
   </div>
   <div id="debrief"><div class="d">
@@ -726,7 +726,7 @@ const terrain = new THREE.Group(); scene.add(terrain);
   const slate=new THREE.MeshLambertMaterial({color:0x4b535d});
   const concrete=[0xbfc4cb,0xd0cfc9,0xb2bac2,0xc8c3b8].map(c=>new THREE.MeshLambertMaterial({color:c}));
   const pick=a=>a[(Math.random()*a.length)|0];
-  const onRwy=(x,z)=> Math.abs(x)<70 && Math.abs(z)<RUNWAY.len/2+70;
+  const onRwy=(x,z)=>{ const al=0.7071*(x-z), lat=0.7071*(x+z); return Math.abs(al)<RUNWAY.len/2+50 && Math.abs(lat)<45; };
   function house(px,pz,w,dep,h,roofH,rot){ if(onRwy(px,pz))return;
     const body=new THREE.Mesh(new THREE.BoxGeometry(w,h,dep), pick(wallCols)); body.position.set(px,h/2,pz); body.rotation.y=rot||0; g.add(body);
     const roof=new THREE.Mesh(new THREE.ConeGeometry(Math.max(w,dep)*0.70,roofH,4), pick(roofCols));
@@ -754,36 +754,51 @@ const terrain = new THREE.Group(); scene.add(terrain);
       }
     }
   }
-  // --- reseau routier (coords monde : X est, Z sud ; piste 04 au SO, 22 au NE) ---
+  // === TRACE CALQUE SUR GEOPORTAIL (Plan IGN v2) autour de LFER ===
+  // La route departementale (orange sur l'IGN) longe le SUD du terrain :
+  // la Verdiere (SO) -> la Friquetterie -> cote SE du terrain -> l'Evaniere (E). Repere principal.
+  const D=[[-1850,1150],[-1150,830],[-650,640],[-430,548],[-200,410],[-46,315],[180,205],[400,120],[700,45],[1250,-90],[1950,-320]];
   const ROADS=[
-    {w:9, v:[[-560,1500],[-430,760],[-360,120],[-300,-520],[-120,-1500],[560,-2900],[1500,-4200]]},  // D principale, longe la piste cote O
-    {w:8, v:[[-1200,470],[-620,420],[-380,380],[160,300],[760,210]]},                                 // route croisant pres du seuil 04 (SO)
-    {w:8, v:[[-120,-520],[380,-380],[900,-230],[1500,40]]},                                            // route croisant pres du seuil 22 (NE)
-    {w:8, v:[[-430,760],[-1000,1200],[-1700,1850],[-2400,2600]]},                                      // vers Redon (SO)
-    {w:7, v:[[-620,420],[-900,150],[-1300,-150],[-1650,-120]]},                                        // desserte Bains-sur-Oust (O)
-    {w:7, v:[[-300,540],[-150,1150],[-520,1380],[-150,1680],[-560,1980],[-180,2260],[-320,2950],[-230,3700]]}, // LACET au sud
-    {w:10,v:[[560,-2900],[1600,-4100],[3200,-5000],[5200,-5600]]},                                     // vers Rennes (NE)
+    {w:13, main:true, v:D},                                         // D departementale (repere principal, sud du terrain)
+    {w:7,  v:[[-720,250],[-500,360],[-430,500],[-430,548]]},        // route LE PORTAIL -> la Verdiere
+    {w:6,  v:[[400,120],[230,100],[70,85]]},                        // route de l'aerodrome (D -> apron/hangars)
+    {w:6,  v:[[70,85],[110,-150],[138,-430]]},                      // desserte le Pavillon (N)
+    {w:6,  v:[[-500,360],[-515,108],[-430,-120]]},                  // la Chaudronnette (O)
+    {w:9,  v:[[-1150,830],[-1600,500],[-1300,-150]]},               // vers Bains-sur-Oust (O)
+    {w:9,  v:[[-1850,1150],[-2100,1800],[-2400,2600]]},             // D vers Redon (SO)
+    {w:11, v:[[1950,-320],[3200,-2600],[5200,-5600]]},              // vers Rennes (NE)
   ];
-  ROADS.forEach(r=>ribbon(r.v, r.w, roadM, 0.10));     // bitume
-  ROADS.forEach(r=>roadHouses(r.v, 46, 0.4));          // maisons le long des routes
-  // --- villages denses (maisons serrees le long de petites rues) + eglise ---
+  const dRoadM=new THREE.MeshLambertMaterial({color:0x595b5d, polygonOffset:true, polygonOffsetFactor:-1, polygonOffsetUnits:-1});
+  ROADS.forEach(r=>ribbon(r.v, r.w, r.main?dRoadM:roadM, 0.10));
+  window.__roads=ROADS.map(r=>({v:r.v, main:!!r.main}));   // pour la carte GPS
+  ROADS.forEach(r=>roadHouses(r.v, 50, 0.3));
+  // --- hameaux calques (petits groupes a leur place reelle) ---
+  function hamlet(cx,cz,n,spread){ for(let i=0;i<n;i++){ const a=Math.random()*6.28, rr=Math.pow(Math.random(),0.6)*(spread||55);
+    house(cx+Math.cos(a)*rr, cz+Math.sin(a)*rr, 6+Math.random()*4, 7+Math.random()*4, 4+Math.random()*2.5, 2.3+Math.random()*1.8, Math.random()*6.28); } }
+  hamlet(138,-430,10,55);   // le Pavillon (N)
+  hamlet(-515,108,9,50);    // la Chaudronnette (O)
+  hamlet(-500,360,12,60);   // le Portail (SO)
+  hamlet(-430,560,14,55);   // la Verdiere (SO, sur la D)
+  hamlet(-46,330,8,45);     // la Friquetterie (S, pres du terrain)
+  hamlet(623,131,12,65);    // l'Evaniere (E)
+  hamlet(561,-546,9,55);    // Tenedais (NE)
+  // --- villages (reperes GPS) : Bains-sur-Oust (O), Redon (SO) ---
   function village(cx,cz, streets){ streets.forEach(s=>roadHouses(s, 24, 0.85)); church(cx,cz); }
-  village(-1300,-150, [[[-1650,-120],[-1300,-150],[-980,-120]], [[-1300,-420],[-1300,160]]]);          // Bains-sur-Oust
-  village(-2400,2600, [[[-2850,2350],[-2400,2600],[-1950,2820]], [[-2400,2200],[-2400,3050]],
-                       [[-2700,2900],[-2100,2350]], [[-2650,2400],[-2150,2900]]]);                      // Redon (plus etendu)
-  // Rennes : grande ville lointaine (immeubles + cathedrale)
+  village(-1300,-150, [[[-1620,-120],[-1300,-150],[-1000,-110]], [[-1300,-430],[-1300,170]]]);   // Bains-sur-Oust
+  village(-2400,2600, [[[-2820,2360],[-2400,2600],[-1980,2820]], [[-2400,2210],[-2400,3040]],
+                       [[-2680,2880],[-2120,2360]], [[-2640,2410],[-2160,2880]]]);                // Redon
+  // Rennes (ville lointaine NE)
   (function rennes(){ const cx=5200,cz=-5600;
-    for(let i=0;i<180;i++){ const a=Math.random()*6.28, r=Math.pow(Math.random(),0.7)*1500;
+    for(let i=0;i<170;i++){ const a=Math.random()*6.28, r=Math.pow(Math.random(),0.7)*1500;
       const px=cx+Math.cos(a)*r, pz=cz+Math.sin(a)*r;
       if(Math.random()<0.22){ const h=14+Math.random()*30; const b=new THREE.Mesh(new THREE.BoxGeometry(9+Math.random()*12,h,9+Math.random()*12), pick(concrete));
         b.position.set(px,h/2,pz); g.add(b); } else house(px,pz,6+Math.random()*6,6+Math.random()*6,4+Math.random()*3.5,2.4+Math.random()*2.2,Math.random()*6.28); }
     church(cx,cz); })();
   scene.add(g);
-  // --- la Vilaine : ruban d'eau sinueux au SO, passant par Redon ---
+  // --- la Vilaine (SO, vers Redon) + etangs (dont celui de la Verdiere) ---
   ribbon([[-4200,900],[-3300,1700],[-2600,2500],[-2250,3200],[-1800,4300],[-1300,5600]], 70, new THREE.MeshLambertMaterial({color:0x3f6d93}), 0.30, 0.03);
-  // etangs
-  const lake=new THREE.Mesh(new THREE.CircleGeometry(220,32), waterM); lake.rotation.x=-Math.PI/2; lake.position.set(-3050,0.12,2050); lake.scale.set(1.4,1,0.8); scene.add(lake);
-  const lake2=new THREE.Mesh(new THREE.CircleGeometry(150,24), waterM); lake2.rotation.x=-Math.PI/2; lake2.position.set(3200,0.12,-3600); lake2.scale.set(1.3,1,0.9); scene.add(lake2);
+  const lakeV=new THREE.Mesh(new THREE.CircleGeometry(55,20), waterM); lakeV.rotation.x=-Math.PI/2; lakeV.position.set(-470,0.12,610); lakeV.scale.set(1.3,1,0.7); scene.add(lakeV);
+  const lakeR=new THREE.Mesh(new THREE.CircleGeometry(220,32), waterM); lakeR.rotation.x=-Math.PI/2; lakeR.position.set(-3050,0.12,2050); lakeR.scale.set(1.4,1,0.8); scene.add(lakeR);
 })();
 
 // ---- nuages ----
@@ -1706,10 +1721,13 @@ function gpsMap(ctx,x,y,w,h){
   // cercles de distance (adaptes au zoom)
   ctx.strokeStyle='rgba(180,210,255,.18)'; ctx.lineWidth=1;
   [RANGE/4,RANGE/2].forEach(d=>{ ctx.beginPath(); ctx.arc(cx,cy,d*scale,0,7); ctx.stroke(); });
-  // riviere (la Vilaine, approx)
-  ctx.strokeStyle='#2f6d93'; ctx.lineWidth=7; ctx.lineCap='round'; ctx.beginPath();
-  for(let i=0;i<=10;i++){ const t=i/10; const X=-1800+Math.sin(t*3)*220, Z=-4000+t*8000;
-    const p=P(X,Z); i?ctx.lineTo(p[0],p[1]):ctx.moveTo(p[0],p[1]); } ctx.stroke();
+  // reseau routier (calque IGN) : la D departementale plus claire/large, les autres grises
+  if(window.__roads){ ctx.lineCap='round'; window.__roads.forEach(rd=>{
+    ctx.strokeStyle=rd.main?'#aab0b6':'#6c7076'; ctx.lineWidth=rd.main?3.5:2;
+    ctx.beginPath(); rd.v.forEach((pt,i)=>{ const p=P(pt[0],pt[1]); i?ctx.lineTo(p[0],p[1]):ctx.moveTo(p[0],p[1]); }); ctx.stroke(); }); }
+  // la Vilaine (SO vers Redon)
+  ctx.strokeStyle='#2f6d93'; ctx.lineWidth=6; ctx.lineCap='round'; ctx.beginPath();
+  [[-4200,900],[-3300,1700],[-2600,2500],[-2250,3200],[-1800,4300],[-1300,5600]].forEach((pt,i)=>{ const p=P(pt[0],pt[1]); i?ctx.lineTo(p[0],p[1]):ctx.moveTo(p[0],p[1]); }); ctx.stroke();
   // piste 04/22 (centree origine, cap 45)
   const RL=RUNWAY.len/2, rdir=headingToDir(RUNWAY.heading);
   const a=P(rdir.x*RL,rdir.z*RL), b=P(-rdir.x*RL,-rdir.z*RL);
