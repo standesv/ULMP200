@@ -425,7 +425,7 @@
         <p style="margin-top:6px"><small class="note"><b>Regarder dans le cockpit :</b> <b>maintenez le clic et glissez</b> la souris. <kbd>Espace</kbd> recentre. <b>Un clic simple</b> actionne une commande (interrupteurs, cle magnetos, DEMARREUR, volets, frein de parc, starter, parachute). <b>Decollage :</b> plein gaz (<kbd>Maj</kbd>), a 80 km/h tirer le manche. Sur mobile : glisser pour regarder, taper pour actionner.</small></p>
       </div>
 
-      <p style="margin-top:12px"><small class="note">Prototype d'entrainement. Ne remplace ni la formation reelle, ni le manuel de vol, ni les consignes du club. Donnees terrain (QFU, piste) a confirmer sur la carte VAC officielle. &nbsp;<b style="color:#6a86b5">Version 2026-12-24 l</b></small></p>
+      <p style="margin-top:12px"><small class="note">Prototype d'entrainement. Ne remplace ni la formation reelle, ni le manuel de vol, ni les consignes du club. Donnees terrain (QFU, piste) a confirmer sur la carte VAC officielle. &nbsp;<b style="color:#6a86b5">Version 2026-12-24 m</b></small></p>
       </div>
     </div>
   </div>
@@ -2112,26 +2112,58 @@ function updateTuto(){
   const onGroundStop = state.onGround && state.ias<30;
   if(onGroundStop){ cue=leg.tip||''; cls=(step==='FIN')?'ok':'hi'; }
   else {
+    window.__tutoGoAround=false;
+    // direction vers le prochain point
+    let turnTxt='';
     const tgt=tutoWP[Math.min(tutoIdx,tutoWP.length-1)];
     if(tgt){
       const dx=tgt.X-state.pos.x, dz=tgt.Z-state.pos.z;
       const brg=(Math.atan2(dx,-dz)*180/Math.PI+360)%360, hdg=headingDeg();
       let rel=((brg-hdg+540)%360)-180;                       // ecart cap (-180..180)
       const dist=Math.hypot(dx,dz), dkm=(dist/1000).toFixed(dist<9500?1:0)+' km';
-      if(Math.abs(rel)>25){ cls='hi'; cue='Hors plan : tournez à '+(rel>0?'DROITE':'GAUCHE')+' (prochain point '+Math.round(Math.abs(rel))+'°, '+dkm+').'; }
-      else if(Math.abs(rel)>8){ cls='lo'; cue='Ajustez à '+(rel>0?'droite':'gauche')+' vers le prochain point ('+dkm+').'; }
-      else { cls='ok'; cue='Dans l\'axe du prochain point ('+dkm+').'; }
+      if(Math.abs(rel)>25){ cls='hi'; turnTxt='Tournez à '+(rel>0?'DROITE':'GAUCHE')+' ('+Math.round(Math.abs(rel))+'°) vers le point, '+dkm+'.'; }
+      else if(Math.abs(rel)>8){ cls='lo'; turnTxt='Ajustez à '+(rel>0?'droite':'gauche')+', '+dkm+'.'; }
+      else { turnTxt='Dans l\'axe, '+dkm+'.'; }
     }
-    if(leg.spdMid){ const dvs=state.ias-leg.spdMid;
-      if(dvs>16){ cls='hi'; cue+=' · Trop rapide, réduisez.'; }
-      else if(dvs<-14){ cls='lo'; cue+=' · Trop lent, décrochage.'; } }
-    if(leg.alt){ const df=altFt()-leg.alt;
-      if(df>140){ cls='hi'; cue+=' · Trop haut ('+Math.round(altFt())+' ft).'; }
-      else if(df<-140){ cls='lo'; cue+=' · Trop bas ('+Math.round(altFt())+' ft).'; } }
+    // PLAN DE DESCENTE (base + finale) : hauteur sol comparee a un plan a 3.5 deg vers le seuil 04
+    const onApp = tutoIdx>=tutoWP.length-2;
+    if(onApp){
+      const dv=headingToDir(RUNWAY.heading), RLr=RUNWAY.len/2;
+      const aimx=-dv.x*(RLr-60), aimz=-dv.z*(RLr-60);          // point de poser (~60 m apres le seuil 04)
+      const dA=Math.hypot(state.pos.x-aimx, state.pos.z-aimz);
+      const idealFt=Math.max(0, dA*Math.tan(THREE.MathUtils.degToRad(3.5))*M2FT);
+      const aglNow=Math.max(0,(state.pos.y-AC.gearHeight)*M2FT);
+      const dH=aglNow-idealFt;
+      if(dH>160){
+        if(dH>300 && dA<900){                                 // beaucoup trop haut et trop pres : irrattrapable
+          cls='hi'; window.__tutoGoAround=true;
+          cue='TROP HAUT pour vous poser : '+Math.round(aglNow)+' ft sol (le plan serait ~'+Math.round(idealFt)+' ft). Remise de gaz, puis recommencez l\'approche.';
+        } else {
+          cls='hi';
+          cue='Trop haut ('+Math.round(aglNow)+' ft sol, visez ~'+Math.round(idealFt)+') : RÉDUISEZ les gaz'
+            +(state.vs>-180?', piquez pour descendre (~-400 ft/min)':'')
+            +(state.flaps<2?', sortez les volets':'')+'. '+turnTxt;
+        }
+      } else if(dH<-120){ cls='lo';
+        cue='Trop bas ('+Math.round(aglNow)+' ft sol, plan ~'+Math.round(idealFt)+') : remettez un peu de GAZ, réduisez la descente. '+turnTxt;
+      } else {
+        cls='ok';
+        cue='Sur le plan ('+Math.round(aglNow)+' ft sol). Tenez '+(leg.spd||'90-100')+' km/h, Vz -300. '+turnTxt;
+        if(state.vs>60){ cls='hi'; cue='Vous MONTEZ en approche : réduisez les gaz pour redescendre. '+turnTxt; }
+      }
+      if(!window.__tutoGoAround && leg.spdMid){ const dvs=state.ias-leg.spdMid;
+        if(dvs>18) cue+=' Trop rapide.'; else if(dvs<-12) cue+=' Trop lent (décrochage).'; }
+    } else {
+      cue=turnTxt;
+      if(leg.spdMid){ const dvs=state.ias-leg.spdMid;
+        if(dvs>16){ cls='hi'; cue+=' · Trop rapide, réduisez.'; } else if(dvs<-14){ cls='lo'; cue+=' · Trop lent, décrochage.'; } }
+      if(leg.alt){ const df=altFt()-leg.alt;
+        if(df>140){ cls='hi'; cue+=' · Trop haut ('+Math.round(altFt())+' ft).'; } else if(df<-140){ cls='lo'; cue+=' · Trop bas ('+Math.round(altFt())+' ft).'; } }
+    }
   }
   // reconstruire la structure UNIQUEMENT si l'etape ou le mode change (sinon le bouton
   // serait recree 60 fois/s et deviendrait incliquable) ; la consigne live est maj chaque frame
-  const key=step+'|'+leg.name+'|'+(tutoMin?'m':'f');
+  const key=step+'|'+leg.name+'|'+(tutoMin?'m':'f')+'|'+(window.__tutoGoAround?'ga':'');
   if(el.__key!==key){
     el.__key=key;
     const chips='<span class="chip">Puissance <b>'+leg.pwr+'</b></span>'
@@ -2149,10 +2181,15 @@ function updateTuto(){
     } else {
       body='<div class="chips">'+chips+'</div><div class="tip">'+leg.tip+'</div>';
     }
+    if(window.__tutoGoAround){
+      body+='<div class="tip" style="color:#ff9a6a;font-weight:700;margin-top:4px">Approche irrattrapable (trop haut).</div>'
+        +'<span class="tx" id="tutoRestart" style="display:inline-block;margin-top:4px;background:rgba(60,135,80,.95);font-weight:700">&#8635; Recommencer l\'approche</span>';
+    }
     el.innerHTML=head+body+'<div class="cue ok" id="tutoCue" style="display:none"></div>';
     el.classList.toggle('min',tutoMin);
     document.getElementById('tutoClose').onclick=stopTuto;
     document.getElementById('tutoToggle').onclick=()=>{ tutoMin=!tutoMin; };
+    const rb=document.getElementById('tutoRestart'); if(rb) rb.onclick=()=>{ startTuto(); };
   }
   const cueEl=document.getElementById('tutoCue');
   if(cueEl){ cueEl.textContent=cue; cueEl.className='cue '+cls; cueEl.style.display=cue?'':'none'; }
