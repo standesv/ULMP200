@@ -248,7 +248,7 @@
     <div class="hudbox">ALT <b><span id="hAlt">0</span></b></div>
     <div class="hudbox">Vz <b><span id="hVs">0</span></b></div>
     <div class="hudbox">RPM <b><span id="hRpm">0</span></b></div>
-    <span id="hHdg" style="display:none">0</span>
+    <div class="hudbox">CAP <b><span id="hHdg">000</span>&deg;</b></div>
     <span id="hWind" style="display:none">0</span>
     <span id="callsign" style="display:none">F-JYCU</span>
     <span id="apt" style="display:none">LFER</span>
@@ -397,7 +397,7 @@
         <button class="btn big" id="bStart">Demarrer le vol</button>
         <label class="btn" style="display:flex;align-items:center;gap:8px"><input type="checkbox" id="chkTilt"> Pilotage par inclinaison (mobile)</label>
       </div>
-      <p style="margin-top:12px"><small class="note">Prototype d'entrainement. Ne remplace ni la formation reelle, ni le manuel de vol, ni les consignes du club. Donnees terrain (QFU, piste) a confirmer sur la carte VAC officielle. &nbsp;<b style="color:#6a86b5">Version 2026-12-24 c</b></small></p>
+      <p style="margin-top:12px"><small class="note">Prototype d'entrainement. Ne remplace ni la formation reelle, ni le manuel de vol, ni les consignes du club. Donnees terrain (QFU, piste) a confirmer sur la carte VAC officielle. &nbsp;<b style="color:#6a86b5">Version 2026-12-24 d</b></small></p>
     </div>
   </div>
   <div id="debrief"><div class="d">
@@ -2304,7 +2304,7 @@ function updateHUD(){
   document.getElementById('hIas').textContent=Math.round(state.ias);
   document.getElementById('hAlt').textContent=Math.round(altFt());
   document.getElementById('hVs').textContent=Math.round(state.vs/10)*10;
-  document.getElementById('hHdg').textContent=Math.round(headingDeg());
+  document.getElementById('hHdg').textContent=String(Math.round(headingDeg())%360).padStart(3,'0');
   document.getElementById('hRpm').textContent=power?Math.round(state.rpm/10)*10:'---';
   document.getElementById('hWind').textContent=Math.round(state.windKmh)+' km/h';
   let w='';
