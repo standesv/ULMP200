@@ -397,7 +397,7 @@
         <button class="btn big" id="bStart">Demarrer le vol</button>
         <label class="btn" style="display:flex;align-items:center;gap:8px"><input type="checkbox" id="chkTilt"> Pilotage par inclinaison (mobile)</label>
       </div>
-      <p style="margin-top:12px"><small class="note">Prototype d'entrainement. Ne remplace ni la formation reelle, ni le manuel de vol, ni les consignes du club. Donnees terrain (QFU, piste) a confirmer sur la carte VAC officielle. &nbsp;<b style="color:#6a86b5">Version 2026-12-24 b</b></small></p>
+      <p style="margin-top:12px"><small class="note">Prototype d'entrainement. Ne remplace ni la formation reelle, ni le manuel de vol, ni les consignes du club. Donnees terrain (QFU, piste) a confirmer sur la carte VAC officielle. &nbsp;<b style="color:#6a86b5">Version 2026-12-24 c</b></small></p>
     </div>
   </div>
   <div id="debrief"><div class="d">
@@ -467,7 +467,7 @@ const PLACES=[
 //  THREE.JS : scene, rendu
 // ===================================================================
 const canvas = document.getElementById('scene');
-const renderer = new THREE.WebGLRenderer({ canvas, antialias:true, powerPreference:'high-performance', logarithmicDepthBuffer:true });
+const renderer = new THREE.WebGLRenderer({ canvas, antialias:true, powerPreference:'high-performance' });
 renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
 renderer.shadowMap.enabled = false;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;   // rendu cinema : hautes lumieres douces, couleurs riches
@@ -585,34 +585,37 @@ const terrain = new THREE.Group(); scene.add(terrain);
   const hd = RUNWAY.heading;
   const dir = headingToDir(hd);                 // axe piste
   const perp = new THREE.Vector3(-dir.z,0,dir.x);
-  // piste asphalte
+  // piste + marquages : meshes separes et NETS, ordre de profondeur force par polygonOffset en
+  // profondeur LINEAIRE. Le polygonOffset est l'outil standard anti-z-fighting : il decale chaque
+  // calque vers la camera proportionnellement a sa pente, donc fiable a toute distance. Il echouait
+  // avant parce qu'il etait couple au depth-buffer logarithmique (desormais desactive).
+  function dec(mat, f){ mat.polygonOffset=true; mat.polygonOffsetFactor=f; mat.polygonOffsetUnits=f; return mat; }
   const rw = new THREE.Mesh(new THREE.PlaneGeometry(RUNWAY.width, RUNWAY.len),
-    new THREE.MeshLambertMaterial({ color:0x3a3d42 }));
-  rw.rotation.x=-Math.PI/2; rw.rotation.z=THREE.MathUtils.degToRad(-hd); rw.position.y=0.05; terrain.add(rw);
-  // marquage : axe + seuils (nettement au-dessus de l'asphalte : anti-scintillement meme au ras du sol)
-  const paint = new THREE.MeshBasicMaterial({ color:0xf2f2f2 });
-  const YM=0.12;   // hauteur des marquages (ecart net avec l'asphalte a 0.05, invisible mais anti-scintillement)
+    dec(new THREE.MeshLambertMaterial({ color:0x3a3d42 }), -2));
+  rw.rotation.x=-Math.PI/2; rw.rotation.z=THREE.MathUtils.degToRad(-hd); rw.position.y=0.03; rw.renderOrder=1; terrain.add(rw);
+  const paint = dec(new THREE.MeshBasicMaterial({ color:0xf2f2f2 }), -4);
+  const YM=0.05;
   for(let s=-RUNWAY.len/2+20; s<RUNWAY.len/2-20; s+=30){
     const d=new THREE.Mesh(new THREE.PlaneGeometry(0.8,12), paint);
-    d.rotation.x=-Math.PI/2; d.rotation.z=THREE.MathUtils.degToRad(-hd);
+    d.rotation.x=-Math.PI/2; d.rotation.z=THREE.MathUtils.degToRad(-hd); d.renderOrder=2;
     const p=dir.clone().multiplyScalar(s); d.position.set(p.x,YM,p.z); terrain.add(d);
   }
   [-1,1].forEach(sgn=>{
     for(let i=-4;i<=4;i++){ if(i===0)continue;
       const bar=new THREE.Mesh(new THREE.PlaneGeometry(2.2,10),paint);
-      bar.rotation.x=-Math.PI/2; bar.rotation.z=THREE.MathUtils.degToRad(-hd);
+      bar.rotation.x=-Math.PI/2; bar.rotation.z=THREE.MathUtils.degToRad(-hd); bar.renderOrder=2;
       const p=dir.clone().multiplyScalar(sgn*(RUNWAY.len/2-14)).add(perp.clone().multiplyScalar(i*2.6));
       bar.position.set(p.x,YM,p.z); terrain.add(bar);
     }
   });
   // taxiway + apron
-  const tw=new THREE.Mesh(new THREE.PlaneGeometry(10,120), new THREE.MeshLambertMaterial({color:0x44474d}));
-  tw.rotation.x=-Math.PI/2; tw.rotation.z=THREE.MathUtils.degToRad(-hd);
+  const tw=new THREE.Mesh(new THREE.PlaneGeometry(10,120), dec(new THREE.MeshLambertMaterial({color:0x44474d}),-1));
+  tw.rotation.x=-Math.PI/2; tw.rotation.z=THREE.MathUtils.degToRad(-hd); tw.renderOrder=1;
   const twp=dir.clone().multiplyScalar(-RUNWAY.len/2+120).add(perp.clone().multiplyScalar(60));
-  tw.position.set(twp.x,0.04,twp.z); tw.rotation.z=THREE.MathUtils.degToRad(-hd); terrain.add(tw);
-  const ap=new THREE.Mesh(new THREE.PlaneGeometry(70,55), new THREE.MeshLambertMaterial({color:0x4a4d53}));
-  ap.rotation.x=-Math.PI/2; const app=dir.clone().multiplyScalar(-RUNWAY.len/2+170).add(perp.clone().multiplyScalar(95));
-  ap.position.set(app.x,0.04,app.z); terrain.add(ap);
+  tw.position.set(twp.x,0.02,twp.z); terrain.add(tw);
+  const ap=new THREE.Mesh(new THREE.PlaneGeometry(70,55), dec(new THREE.MeshLambertMaterial({color:0x4a4d53}),-1));
+  ap.rotation.x=-Math.PI/2; ap.renderOrder=1; const app=dir.clone().multiplyScalar(-RUNWAY.len/2+170).add(perp.clone().multiplyScalar(95));
+  ap.position.set(app.x,0.02,app.z); terrain.add(ap);
 
   // hangars
   function hangar(px,pz,rot,col){
@@ -642,22 +645,19 @@ const terrain = new THREE.Group(); scene.add(terrain);
   windsock.position.set(wsp.x,0,wsp.z); terrain.add(windsock);
   window.__windsock = sock;
 
-  // numeros de piste 04 / 22 (seuils)
-  function numTex(txt){ const c=document.createElement('canvas'); c.width=128;c.height=256; const x=c.getContext('2d');
-    x.fillStyle='rgba(0,0,0,0)'; x.fillRect(0,0,128,256);
-    x.fillStyle='#f2f2f2'; x.font='bold 150px sans-serif'; x.textAlign='center'; x.textBaseline='middle';
-    x.fillText(txt,64,130); return new THREE.CanvasTexture(c); }
+  // numeros de piste 04 / 22
+  function numTex(txt){ const c=document.createElement('canvas'); c.width=128;c.height=256; const xx=c.getContext('2d');
+    xx.clearRect(0,0,128,256); xx.fillStyle='#f2f2f2'; xx.font='bold 150px sans-serif'; xx.textAlign='center'; xx.textBaseline='middle';
+    xx.fillText(txt,64,130); const t=new THREE.CanvasTexture(c); t.anisotropy=8; return t; }
   function rwyNumber(txt,sgn){
-    const m=new THREE.Mesh(new THREE.PlaneGeometry(7,12), new THREE.MeshBasicMaterial({map:numTex(txt),transparent:true}));
-    m.rotation.x=-Math.PI/2; m.rotation.z=THREE.MathUtils.degToRad(-hd)+(sgn<0?Math.PI:0);
-    const p=dir.clone().multiplyScalar(sgn*(RUNWAY.len/2-35)); m.position.set(p.x,YM+0.02,p.z); terrain.add(m);
+    const m=new THREE.Mesh(new THREE.PlaneGeometry(7,12), dec(new THREE.MeshBasicMaterial({map:numTex(txt),transparent:true}),-4));
+    m.rotation.x=-Math.PI/2; m.rotation.z=THREE.MathUtils.degToRad(-hd)+(sgn<0?Math.PI:0); m.renderOrder=2;
+    const p=dir.clone().multiplyScalar(sgn*(RUNWAY.len/2-35)); m.position.set(p.x,YM,p.z); terrain.add(m);
   }
   rwyNumber('04',-1); rwyNumber('22',1);
-
-  // marques d'aboutissement (aiming point) ~300 m de chaque seuil
   [-1,1].forEach(sgn=>{ [-1,1].forEach(side=>{
-    const aim=new THREE.Mesh(new THREE.PlaneGeometry(2.4,22), new THREE.MeshBasicMaterial({color:0xf2f2f2}));
-    aim.rotation.x=-Math.PI/2; aim.rotation.z=THREE.MathUtils.degToRad(-hd);
+    const aim=new THREE.Mesh(new THREE.PlaneGeometry(2.4,22), dec(new THREE.MeshBasicMaterial({color:0xf2f2f2}),-4));
+    aim.rotation.x=-Math.PI/2; aim.rotation.z=THREE.MathUtils.degToRad(-hd); aim.renderOrder=2;
     const p=dir.clone().multiplyScalar(sgn*(RUNWAY.len/2-300)).add(perp.clone().multiplyScalar(side*4));
     aim.position.set(p.x,YM,p.z); terrain.add(aim); }); });
 
@@ -760,11 +760,11 @@ const terrain = new THREE.Group(); scene.add(terrain);
   const rivGeo=new THREE.TubeGeometry(curve, 60, 60, 8, false);
   const riv=new THREE.Mesh(rivGeo, new THREE.MeshLambertMaterial({color:0x3f6d93})); riv.scale.set(1,0.03,1); riv.position.y=0.3; scene.add(riv);
   // plan d'eau (etang) pres de Redon
-  const waterM=new THREE.MeshLambertMaterial({color:0x3a6a90});
+  const waterM=new THREE.MeshLambertMaterial({color:0x3a6a90, polygonOffset:true, polygonOffsetFactor:-1, polygonOffsetUnits:-1});
   const lake=new THREE.Mesh(new THREE.CircleGeometry(260,32), waterM); lake.rotation.x=-Math.PI/2; lake.position.set(-2100,0.12,1700); lake.scale.set(1.4,1,0.8); scene.add(lake);
   const lake2=new THREE.Mesh(new THREE.CircleGeometry(150,24), waterM); lake2.rotation.x=-Math.PI/2; lake2.position.set(3200,0.12,-3600); lake2.scale.set(1.3,1,0.9); scene.add(lake2);
   // routes : rubans sombres reliant le terrain aux villes
-  const roadM=new THREE.MeshLambertMaterial({color:0x44474d});
+  const roadM=new THREE.MeshLambertMaterial({color:0x44474d, polygonOffset:true, polygonOffsetFactor:-1, polygonOffsetUnits:-1});
   function road(x1,z1,x2,z2,wdt){ const dx=x2-x1,dz=z2-z1,len=Math.hypot(dx,dz);
     const r=new THREE.Mesh(new THREE.PlaneGeometry(wdt||8,len), roadM); r.rotation.x=-Math.PI/2; r.rotation.z=-Math.atan2(dx,dz);
     r.position.set((x1+x2)/2,0.09,(z1+z2)/2); scene.add(r); }
