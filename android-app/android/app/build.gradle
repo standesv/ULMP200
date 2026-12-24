@@ -7,8 +7,8 @@ android {
         applicationId "bzh.dargio.p200sim"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
-        versionCode 1
-        versionName "1.0"
+        versionCode (project.hasProperty('vc') ? project.vc.toInteger() : 1)
+        versionName (project.hasProperty('vn') ? project.vn : "1.0")
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         aaptOptions {
              // Files and dirs to omit from the packaged assets dir, modified to accommodate modern web apps.
@@ -16,10 +16,24 @@ android {
             ignoreAssetsPattern '!.svn:!.git:!.ds_store:!*.scc:.*:!CVS:!thumbs.db:!picasa.ini:!*~'
         }
     }
+    signingConfigs {
+        release {
+            def ksFile = file('p200-release.jks')
+            if (ksFile.exists()) {
+                storeFile ksFile
+                storePassword System.getenv('ANDROID_KEYSTORE_PASSWORD')
+                keyAlias 'p200'
+                keyPassword System.getenv('ANDROID_KEYSTORE_PASSWORD')
+            }
+        }
+    }
     buildTypes {
         release {
             minifyEnabled false
             proguardFiles getDefaultProguardFile('proguard-android.txt'), 'proguard-rules.pro'
+            if (file('p200-release.jks').exists()) {
+                signingConfig signingConfigs.release
+            }
         }
     }
 }
