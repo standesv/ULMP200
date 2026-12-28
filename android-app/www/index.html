@@ -438,7 +438,7 @@
         <p style="margin-top:6px"><small class="note"><b>Regarder dans le cockpit :</b> <b>maintenez le clic et glissez</b> la souris. <kbd>Espace</kbd> recentre. <b>Un clic simple</b> actionne une commande (interrupteurs, cle magnetos, DEMARREUR, volets, frein de parc, starter, parachute). <b>Decollage :</b> plein gaz (<kbd>Maj</kbd>), a 80 km/h tirer le manche. Sur mobile : glisser pour regarder, taper pour actionner.</small></p>
       </div>
 
-      <p style="margin-top:12px"><small class="note">Prototype d'entrainement. Ne remplace ni la formation reelle, ni le manuel de vol, ni les consignes du club. Donnees terrain (QFU, piste) a confirmer sur la carte VAC officielle. &nbsp;<b style="color:#6a86b5">Version 2026-12-28 p</b></small></p>
+      <p style="margin-top:12px"><small class="note">Prototype d'entrainement. Ne remplace ni la formation reelle, ni le manuel de vol, ni les consignes du club. Donnees terrain (QFU, piste) a confirmer sur la carte VAC officielle. &nbsp;<b style="color:#6a86b5">Version 2026-12-28 q</b></small></p>
       </div>
     </div>
   </div>
@@ -2078,12 +2078,12 @@ let tutoActive=false, tutoIdx=1, tutoWP=[], tutoRdir=null, tutoMin=false, tutoFl
 // Tour de piste complet calque sur la fiche d'harmonisation F-JYCU (circuit 1000 ft sol / 1200 ft QNH).
 // alt = cible QNH en pieds (terrain 225 ft) pour les paliers ; spdMid = vitesse cible km/h.
 const TUTO_TAKEOFF={ name:'Point d\'attente · Décollage', pwr:'plein gaz', att:'—', spd:'—', spdMid:null, vz:null, alt:null,
-  tip:'Aligné piste 04, 1 cran de volets, Phare + Pompe ON. Plein gaz, bille centrée : soulagez la roue à 50, rotation à 80 km/h.' };
+  tip:'Aligné piste 04, 1 cran de volets, Phare + Pompe ON. Relâchez le frein de parc, plein gaz, bille centrée : soulagez la roue à 50, rotation à 80 km/h.' };
 const TUTO_LEGS=[
-  { name:'Montée initiale', pwr:'plein gaz', att:'+8 d', spd:'100-110', spdMid:105, vz:null, alt:null,
-    tip:'Après décollage : 100 km/h (1 cran) puis 110 km/h volets rentrés. Montez dans l\'axe, bille centrée.' },
-  { name:'Montée · PPTHV · 1er virage', pwr:'4600 rpm', att:'+6 d', spd:'130', spdMid:130, vz:null, alt:null,
-    tip:'À 300 ft sol : PPTHV (Phare OFF, Pompe OFF, Volets rentrés). À 500 ft sol, 1er virage à gauche à vitesse constante.' },
+  { name:'Montée initiale', pwr:'plein gaz', att:'≈ horizon', spd:'100-110', spdMid:105, vz:null, alt:null,
+    tip:'Après décollage, assiette sur l\'horizon : laissez accélérer à 100 km/h (1 cran) puis 110 km/h volets rentrés. Bille centrée, dans l\'axe. Ne cabrez pas trop, sinon ça n\'accélère pas.' },
+  { name:'Montée · PPTHV · 1er virage', pwr:'plein gaz', att:'horizon', spd:'130', spdMid:130, vz:null, alt:null,
+    tip:'Montée normale : affichez 130 km/h (assiette sur l\'horizon). À 300 ft sol : PPTHV (Phare OFF, Pompe OFF, Volets rentrés). À 500 ft sol, 1er virage à gauche à vitesse constante.' },
   { name:'Vent arrière', pwr:'3900 rpm', att:'-1 d', spd:'110', spdMid:110, vz:null, alt:1225,
     tip:'Palier d\'attente à 1000 ft sol, piste à gauche, 110 km/h, volets rentrés. Annoncez « vent arrière ». Au travers du seuil, annoncez « base » et réduisez.' },
   { name:'Base / descente', pwr:'3300 rpm', att:'-3 d', spd:'100', spdMid:100, vz:'-400 ft/min', alt:null,
@@ -2119,7 +2119,7 @@ function startTuto(){
   state.vel.set(0,0,0);
   const q=new THREE.Quaternion(); q.setFromUnitVectors(new THREE.Vector3(0,0,-1), tutoRdir); state.quat.copy(q);
   setSystems(true); state.rpm=1400; state.throttle=0.08; state.flaps=1; state.onGround=true;
-  state.sys.parkBrake=false; state.sys.trim=0; state.crashed=false; state.paused=false;
+  state.sys.parkBrake=true; state.sys.trim=0; state.crashed=false; state.paused=false;   // frein de parc serre au point d'attente
   if('phare' in state.sys) state.sys.phare=true; if('pump' in state.sys) state.sys.pump=true;
   state.headYaw=0; state.headPitch=0;
   if(window.syncPanels) syncPanels();
@@ -2368,8 +2368,9 @@ function stepPhysics(dt){
     // friction roulement / freinage
     const horiz=new THREE.Vector3(state.vel.x,0,state.vel.z);
     const sp=horiz.length();
-    const mu = (state.brakes||state.sys.parkBrake)?0.55:0.03;
-    if(sp>0.01){ const fr=Math.min(sp/dt, mu*G*6); state.vel.x-=horiz.x/sp*fr*dt; state.vel.z-=horiz.z/sp*fr*dt; }
+    const braking = (state.brakes||state.sys.parkBrake);
+    const mu = braking?0.55:0.025;   // roulement realiste (avant : ~1.8 m/s2 de frein parasite qui bridait l'acceleration)
+    if(sp>0.01){ const fr=Math.min(sp/dt, mu*G*(braking?6:1)); state.vel.x-=horiz.x/sp*fr*dt; state.vel.z-=horiz.z/sp*fr*dt; }
     // acceleration horizontale (poussee - trainee)
     state.vel.x += forces.x/AC.mass*dt;
     state.vel.z += forces.z/AC.mass*dt;
