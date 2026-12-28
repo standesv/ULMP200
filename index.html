@@ -438,7 +438,7 @@
         <p style="margin-top:6px"><small class="note"><b>Regarder dans le cockpit :</b> <b>maintenez le clic et glissez</b> la souris. <kbd>Espace</kbd> recentre. <b>Un clic simple</b> actionne une commande (interrupteurs, cle magnetos, DEMARREUR, volets, frein de parc, starter, parachute). <b>Decollage :</b> plein gaz (<kbd>Maj</kbd>), a 80 km/h tirer le manche. Sur mobile : glisser pour regarder, taper pour actionner.</small></p>
       </div>
 
-      <p style="margin-top:12px"><small class="note">Prototype d'entrainement. Ne remplace ni la formation reelle, ni le manuel de vol, ni les consignes du club. Donnees terrain (QFU, piste) a confirmer sur la carte VAC officielle. &nbsp;<b style="color:#6a86b5">Version 2026-12-28 t</b></small></p>
+      <p style="margin-top:12px"><small class="note">Prototype d'entrainement. Ne remplace ni la formation reelle, ni le manuel de vol, ni les consignes du club. Donnees terrain (QFU, piste) a confirmer sur la carte VAC officielle. &nbsp;<b style="color:#6a86b5">Version 2026-12-28 u</b></small></p>
       </div>
     </div>
   </div>
@@ -573,43 +573,81 @@ const SUN_DIR = new THREE.Vector3(-7000,6200,8000).normalize();
 
 // ---- sol : bocage breton (parcelles irregulieres + haies) ----
 function groundTexture(){
-  const N=2048; const c=document.createElement('canvas'); c.width=c.height=N; const x=c.getContext('2d');
-  x.fillStyle='#71914f'; x.fillRect(0,0,N,N);
-  // teintes de champs : prairies, cultures, terres labourees, colza
+  // === carte aerienne UNIQUE (non repetee), orientee nord en haut, calee sur le bassin de Redon ===
+  // Le sol fait 40 km x 40 km ; cette image le couvre en entier a 1:1.
+  // Monde : X = est, Z = sud.  Canvas : haut = nord (-Z), bas = sud (+Z), gauche = ouest, droite = est.
+  const N=3072, SPAN=40000, c=document.createElement('canvas'); c.width=c.height=N; const x=c.getContext('2d');
+  const sc=N/SPAN;                                   // px par metre (~0.077)
+  const w2c=(X,Z)=>[ (X+SPAN/2)*sc, (Z+SPAN/2)*sc ]; // monde -> pixel
+  const m=v=>v*sc;                                   // metres -> px
+  const rnd=(a,b)=>a+Math.random()*(b-a);
+  // fond : vert bocage
+  x.fillStyle='#6f8c4b'; x.fillRect(0,0,N,N);
+  // --- parcelles bocageres (damier irregulier de remembrement) sur toute la carte ---
   const cols=['#6f8f4e','#7ba158','#8bab63','#9cb86f','#638046','#86a85a','#5c7a40',
-              '#a7a765','#b7975a','#9c8450','#c9bd6e','#748f4a'];
-  // parcelles en bandes irregulieres facon remembrement
-  const cells=14, step=N/cells;
-  for(let gy=0; gy<cells; gy++){
-    for(let gx=0; gx<cells; gx++){
-      const jx=(Math.random()-0.5)*step*0.5, jy=(Math.random()-0.5)*step*0.5;
-      const w=step*(0.9+Math.random()*0.5), h=step*(0.9+Math.random()*0.5);
-      x.save(); x.translate(gx*step+step/2+jx, gy*step+step/2+jy);
-      x.rotate((Math.random()-0.5)*0.25);
-      x.fillStyle=cols[(Math.random()*cols.length)|0];
-      x.fillRect(-w/2,-h/2,w,h);
-      // sillons sur les terres labourees
-      if(Math.random()<0.3){ x.globalAlpha=0.10; x.strokeStyle='#5a4a30'; x.lineWidth=1.5;
-        for(let s=-h/2;s<h/2;s+=5){ x.beginPath(); x.moveTo(-w/2,s); x.lineTo(w/2,s); x.stroke(); }
-        x.globalAlpha=1; }
+              '#a7a765','#b7975a','#9c8450','#c9bd6e','#748f4a','#8f9e55','#6b8a46'];
+  const cell=m(430);                                  // parcelles ~430 m
+  for(let py=0; py<N; py+=cell){
+    for(let px=0; px<N; px+=cell){
+      const jx=rnd(-0.35,0.35)*cell, jy=rnd(-0.35,0.35)*cell;
+      const w=cell*rnd(0.85,1.5), h=cell*rnd(0.85,1.5);
+      x.save(); x.translate(px+cell/2+jx, py+cell/2+jy); x.rotate(rnd(-0.18,0.18));
+      x.fillStyle=cols[(Math.random()*cols.length)|0]; x.fillRect(-w/2,-h/2,w,h);
+      if(Math.random()<0.28){ x.globalAlpha=0.09; x.strokeStyle='#5a4a30'; x.lineWidth=1.4;
+        for(let s=-h/2;s<h/2;s+=4){ x.beginPath(); x.moveTo(-w/2,s); x.lineTo(w/2,s); x.stroke(); } x.globalAlpha=1; }
       x.restore();
     }
   }
-  // haies (bordures bocageres) entre les bandes
-  x.strokeStyle='#45602f'; x.lineWidth=3; x.globalAlpha=0.55;
-  for(let gy=0; gy<=cells; gy++){ x.beginPath();
-    for(let gx=0; gx<=cells; gx++){ const px=gx*step, py=gy*step+(Math.random()-0.5)*step*0.3;
-      gx===0?x.moveTo(px,py):x.lineTo(px,py);} x.stroke(); }
-  for(let gx=0; gx<=cells; gx++){ x.beginPath();
-    for(let gy=0; gy<=cells; gy++){ const px=gx*step+(Math.random()-0.5)*step*0.3, py=gy*step;
-      gy===0?x.moveTo(px,py):x.lineTo(px,py);} x.stroke(); }
+  // --- haies bocageres (bordures sombres entre parcelles) ---
+  x.strokeStyle='#445d2e'; x.lineWidth=2.2; x.globalAlpha=0.5;
+  for(let py=0; py<=N; py+=cell){ x.beginPath();
+    for(let px=0; px<=N; px+=cell*0.5){ const yy=py+rnd(-0.28,0.28)*cell; px===0?x.moveTo(px,yy):x.lineTo(px,yy);} x.stroke(); }
+  for(let px=0; px<=N; px+=cell){ x.beginPath();
+    for(let py=0; py<=N; py+=cell*0.5){ const xx=px+rnd(-0.28,0.28)*cell; py===0?x.moveTo(xx,py):x.lineTo(xx,py);} x.stroke(); }
   x.globalAlpha=1;
-  // grain fin
-  x.globalAlpha=0.05;
-  for(let i=0;i<2600;i++){ x.fillStyle=Math.random()>.5?'#ffffff':'#000000';
-    x.fillRect(Math.random()*N,Math.random()*N,2,2); }
+  // helper : tache irreguliere (plusieurs disques) en coord monde
+  function blob(X,Z, rM, fill, n, jit){ const [cx,cy]=w2c(X,Z); x.fillStyle=fill;
+    for(let i=0;i<(n||14);i++){ const a=Math.random()*6.283, rr=Math.pow(Math.random(),0.5)*m(rM);
+      const r2=m(rM)*rnd(0.35,0.62); x.beginPath();
+      x.ellipse(cx+Math.cos(a)*rr*(jit||1), cy+Math.sin(a)*rr*(jit||1), r2, r2*rnd(0.7,1.1), Math.random()*3.14, 0, 6.283); x.fill(); } }
+  // --- MARAIS DE REDON : prairies humides claires le long de la vallee de la Vilaine (SO/S) ---
+  // large bande plate suivant la riviere, du SO du terrain jusqu'au-dela de Redon.
+  const marais='#aebd7e';
+  [[-600,900,700],[-1100,1500,850],[-1700,2100,950],[-2300,2700,1050],[-2900,3500,1000],
+   [-3500,4400,900],[-1200,4600,800],[-2000,5300,850]].forEach(p=>blob(p[0],p[1],p[2],marais,10,0.9));
+  // quelques lanieres de prairie plus claires dans le marais
+  x.globalAlpha=0.5; [[-1500,2000],[-2300,3100],[-3000,4000]].forEach(p=>blob(p[0],p[1],500,'#c2cf93',6,1)); x.globalAlpha=1;
+  // --- FORETS / bois (masses vert sombre) a leur place approximative ---
+  const forest='#2f5230';
+  [[2800,-2600,950],[3800,500,700],[-700,-3000,760],[-2700,-1200,640],[1700,2500,620],
+   [-4200,-300,700],[900,-1200,480],[4600,-3400,900]].forEach(p=>blob(p[0],p[1],p[2],forest,16,0.85));
+  // moucheture plus claire sur les forets (canopee)
+  x.globalAlpha=0.35; [[2800,-2600,900],[3800,500,650],[-700,-3000,720]].forEach(p=>blob(p[0],p[1],p[2],'#3c6b3c',12,0.85)); x.globalAlpha=1;
+  // --- ZONES URBAINES (gris) : Redon (SO, confluence), Bains-sur-Oust (O), St-Nicolas (S), Rennes (NE lointain) ---
+  function town(X,Z,rM,dense){ const g=['#9c9a92','#a7a49a','#8f8d86','#b0ac9f'];
+    const [cx,cy]=w2c(X,Z); for(let i=0;i<dense;i++){ const a=Math.random()*6.283, rr=Math.pow(Math.random(),0.7)*m(rM);
+      x.fillStyle=g[(Math.random()*g.length)|0];
+      const s=m(rnd(35,85)); x.save(); x.translate(cx+Math.cos(a)*rr, cy+Math.sin(a)*rr); x.rotate(Math.random()*1.57);
+      x.fillRect(-s/2,-s/2,s,s*rnd(0.7,1.3)); x.restore(); } }
+  town(-2400,2600,780,120);   // Redon
+  town(-1300,-150,360,45);    // Bains-sur-Oust
+  town(-2000,3450,420,45);    // St-Nicolas-de-Redon (S, rive gauche)
+  town(5200,-5600,1500,260);  // Rennes (lointain NE)
+  town(-3300,1700,300,28);    // Rieux (NO, sur la Vilaine)
+  town(-250,-3600,320,30);    // Renac (N)
+  // --- COURS D'EAU (bleu) : Vilaine + Oust + confluence a Redon, Canal de Nantes a Brest ---
+  function river(pts,wM){ x.strokeStyle='#3f6d93'; x.lineWidth=m(wM); x.lineJoin='round'; x.lineCap='round';
+    x.beginPath(); pts.forEach((p,i)=>{ const [px,py]=w2c(p[0],p[1]); i?x.lineTo(px,py):x.moveTo(px,py); }); x.stroke(); }
+  river([[600,-3600],[-400,-1800],[-1000,-200],[-1600,1300],[-2100,2200],[-2400,2600]],110);   // Vilaine amont (N -> Redon)
+  river([[-4200,-1600],[-3500,-300],[-3000,900],[-2700,1900],[-2400,2600]],95);                 // Oust + canal (NO -> Redon)
+  river([[-2400,2600],[-2900,3400],[-3500,4200],[-4200,5200]],130);                             // Vilaine aval (Redon -> SO, vers la mer)
+  // etangs
+  x.fillStyle='#3f6d93'; [[-3050,2050,220],[-470,610,70],[2600,-2400,120]].forEach(p=>{ const [cx,cy]=w2c(p[0],p[1]);
+    x.beginPath(); x.ellipse(cx,cy,m(p[2]),m(p[2])*0.7,0.5,0,6.283); x.fill(); });
+  // --- grain fin ---
+  x.globalAlpha=0.04; for(let i=0;i<9000;i++){ x.fillStyle=Math.random()>.5?'#ffffff':'#000000'; x.fillRect(Math.random()*N,Math.random()*N,2,2); }
   x.globalAlpha=1;
-  const t=new THREE.CanvasTexture(c); t.wrapS=t.wrapT=THREE.RepeatWrapping; t.repeat.set(55,55);
+  const t=new THREE.CanvasTexture(c); t.wrapS=t.wrapT=THREE.ClampToEdgeWrapping; t.repeat.set(1,1);
   t.anisotropy=8; return t;
 }
 // ---- relief du terrain (bocage breton + bassin de Redon vers le SO) ----
@@ -898,7 +936,7 @@ scene.add(aircraft);
   const blue=new THREE.MeshLambertMaterial({color:0x213c74});
   const dark=new THREE.MeshLambertMaterial({color:0x1a1c20});
   const metal=new THREE.MeshLambertMaterial({color:0xcbcfd6});
-  const glass=new THREE.MeshLambertMaterial({color:0x172334,transparent:true,opacity:0.5,side:THREE.DoubleSide});
+  const glass=new THREE.MeshLambertMaterial({color:0x5b7384,transparent:true,opacity:0.46,side:THREE.DoubleSide,depthWrite:false});
 
   // ===== fuselage lisse (revolution), nez vers -Z =====
   const prof=[[0.04,2.55],[0.15,2.40],[0.30,2.05],[0.40,1.5],[0.43,0.7],[0.43,-0.1],
@@ -907,12 +945,24 @@ scene.add(aircraft);
   fus.rotation.x=-Math.PI/2; aircraft.add(fus);
   window.__extHide=[fus];
 
-  // ===== verriere bulle teintee (teardrop) + cadre pare-brise =====
-  const canopy=new THREE.Mesh(new THREE.SphereGeometry(0.45,22,16,0,Math.PI*2,0,Math.PI*0.60), glass);
-  canopy.scale.set(0.92,0.92,1.95); canopy.position.set(0,0.33,-0.12); aircraft.add(canopy);
+  // ===== verriere bulle teintee (teardrop) + cadre + interieur visible de l'exterieur =====
+  const canopy=new THREE.Mesh(new THREE.SphereGeometry(0.45,24,18,0,Math.PI*2,0,Math.PI*0.60), glass);
+  canopy.scale.set(0.86,0.80,2.10); canopy.position.set(0,0.30,-0.18); aircraft.add(canopy);
   window.__extHide.push(canopy);   // cacher la bulle teintee en vue cockpit (sinon demi-cercle sombre sur la planche)
-  const wsFrame=new THREE.Mesh(new THREE.TorusGeometry(0.40,0.02,8,22,Math.PI), white);
-  wsFrame.position.set(0,0.30,-0.70); wsFrame.rotation.z=Math.PI; wsFrame.rotation.x=-1.15; aircraft.add(wsFrame);
+  // cadre de verriere (montants blancs) : pare-brise + arceau central + rail de base
+  const frameW=new THREE.MeshLambertMaterial({color:0xeef0f3});
+  const wsFrame=new THREE.Mesh(new THREE.TorusGeometry(0.40,0.022,8,24,Math.PI), frameW);
+  wsFrame.position.set(0,0.30,-0.70); wsFrame.rotation.z=Math.PI; wsFrame.rotation.x=-1.15; aircraft.add(wsFrame); window.__extHide.push(wsFrame);
+  const midBow=new THREE.Mesh(new THREE.TorusGeometry(0.37,0.018,8,24,Math.PI), frameW);
+  midBow.position.set(0,0.30,0.30); midBow.rotation.x=Math.PI/2; aircraft.add(midBow); window.__extHide.push(midBow);
+  [-1,1].forEach(sgn=>{ const rail=new THREE.Mesh(new THREE.BoxGeometry(0.03,0.04,1.9), frameW);
+    rail.position.set(sgn*0.33,0.14,-0.05); aircraft.add(rail); window.__extHide.push(rail); });
+  // interieur apercu de l'exterieur : 2 appuie-tete sombres (sinon bulle "vide")
+  const seatMat=new THREE.MeshLambertMaterial({color:0x2a2e35});
+  [-0.17,0.17].forEach(x=>{ const hr=new THREE.Mesh(new THREE.BoxGeometry(0.17,0.20,0.12), seatMat);
+    hr.position.set(x,0.16,0.14); aircraft.add(hr); window.__extHide.push(hr); });
+  const dashInt=new THREE.Mesh(new THREE.BoxGeometry(0.62,0.14,0.18), seatMat);
+  dashInt.position.set(0,0.12,-0.55); aircraft.add(dashInt); window.__extHide.push(dashInt);
 
   // ===== structure arriere de cabine (visible seulement en vue cockpit) =====
   // Bloque la vue vers l'arriere (comme dans le vrai avion) tout en laissant les cotes et le dessus degages.
@@ -1055,14 +1105,36 @@ scene.add(aircraft);
   gear(-1.15,-0.68,0.45,0.5); gear(1.15,-0.68,0.45,0.5); gear(0,-0.70,-1.75,0.55);
 
   // ===== cone + helice =====
-  const spinner=new THREE.Mesh(new THREE.ConeGeometry(0.16,0.5,16), white); spinner.rotation.x=-Math.PI/2; spinner.position.z=-2.72; aircraft.add(spinner);
-  const spinBase=new THREE.Mesh(new THREE.CylinderGeometry(0.16,0.14,0.12,16), white); spinBase.rotation.x=Math.PI/2; spinBase.position.z=-2.5; aircraft.add(spinBase);
+  const spinnerMat=new THREE.MeshLambertMaterial({color:0x223a6e});   // spinner bleu (livree)
+  const spinner=new THREE.Mesh(new THREE.ConeGeometry(0.17,0.66,20), spinnerMat); spinner.rotation.x=-Math.PI/2; spinner.position.z=-2.84; aircraft.add(spinner);
+  const spinBase=new THREE.Mesh(new THREE.CylinderGeometry(0.17,0.145,0.16,20), spinnerMat); spinBase.rotation.x=Math.PI/2; spinBase.position.z=-2.52; aircraft.add(spinBase);
   const prop=new THREE.Group();
   [0,1].forEach(i=>{ const bl=new THREE.Mesh(new THREE.BoxGeometry(0.09,1.72,0.04), dark); bl.rotation.z=i*Math.PI; prop.add(bl); });
   prop.position.z=-2.58; aircraft.add(prop);
   const propDisc=new THREE.Mesh(new THREE.CircleGeometry(0.82,24), new THREE.MeshBasicMaterial({color:0xc2c8d0,transparent:true,opacity:0.0,side:THREE.DoubleSide}));
   propDisc.position.z=-2.62; aircraft.add(propDisc);
   window.__prop=prop; window.__propDisc=propDisc;
+
+  // ===== details realistes (exterieur) : ecopes, echappements, pitot, antenne =====
+  const darkM=new THREE.MeshLambertMaterial({color:0x202329});
+  const exhM=new THREE.MeshLambertMaterial({color:0x4b4a46});
+  // ecopes de refroidissement (2 entrees d'air rondes sur l'avant du capot)
+  [-0.2,0.2].forEach(x=>{ const inl=new THREE.Mesh(new THREE.CylinderGeometry(0.075,0.09,0.14,14), darkM);
+    inl.rotation.x=Math.PI/2; inl.position.set(x,-0.14,-2.34); aircraft.add(inl); window.__extHide.push(inl); });
+  // echappements (2 tubes courts sous le capot, sortie vers l'arriere)
+  [-1,1].forEach(sgn=>{ const ex=new THREE.Mesh(new THREE.CylinderGeometry(0.045,0.05,0.5,10), exhM);
+    ex.rotation.x=Math.PI/2.4; ex.position.set(sgn*0.22,-0.30,-1.95); aircraft.add(ex); window.__extHide.push(ex); });
+  // tube de Pitot sous l'aile gauche
+  const pitotL=new THREE.Mesh(new THREE.CylinderGeometry(0.014,0.014,0.26,8), darkM);
+  pitotL.rotation.x=Math.PI/2; pitotL.position.set(-2.0,-0.30,-0.35); aircraft.add(pitotL); window.__extHide.push(pitotL);
+  const pitotArm=new THREE.Mesh(new THREE.CylinderGeometry(0.012,0.012,0.14,8), darkM);
+  pitotArm.position.set(-2.0,-0.23,-0.28); aircraft.add(pitotArm); window.__extHide.push(pitotArm);
+  // antenne VHF (lame) sur le dos derriere la verriere
+  const ant=new THREE.Mesh(new THREE.BoxGeometry(0.02,0.18,0.09), darkM);
+  ant.position.set(0,0.52,0.95); aircraft.add(ant); window.__extHide.push(ant);
+  // feu anticollision (beacon) rouge sur la derive
+  const beacon=new THREE.Mesh(new THREE.SphereGeometry(0.035,8,6), new THREE.MeshBasicMaterial({color:0xff3b3b}));
+  beacon.position.set(0,1.05,2.3); aircraft.add(beacon); window.__extHide.push(beacon);
 
   // ===== structure verriere (reperes en vue cockpit) =====
   const frameM=new THREE.MeshLambertMaterial({color:0x20242c});
