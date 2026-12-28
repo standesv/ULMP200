@@ -275,7 +275,7 @@
 
   <div id="hud">
     <div class="hudbox">IAS <b><span id="hIas">0</span></b></div>
-    <div class="hudbox">SOL <b><span id="hAlt">0</span></b> ft</div>
+    <div class="hudbox">ALT <b><span id="hAlt">0</span></b> ft</div>
     <div class="hudbox">Vz <b><span id="hVs">0</span></b></div>
     <div class="hudbox">RPM <b><span id="hRpm">0</span></b></div>
     <div class="hudbox">CAP <b><span id="hHdg">000</span>&deg;</b></div>
@@ -438,7 +438,7 @@
         <p style="margin-top:6px"><small class="note"><b>Regarder dans le cockpit :</b> <b>maintenez le clic et glissez</b> la souris. <kbd>Espace</kbd> recentre. <b>Un clic simple</b> actionne une commande (interrupteurs, cle magnetos, DEMARREUR, volets, frein de parc, starter, parachute). <b>Decollage :</b> plein gaz (<kbd>Maj</kbd>), a 80 km/h tirer le manche. Sur mobile : glisser pour regarder, taper pour actionner.</small></p>
       </div>
 
-      <p style="margin-top:12px"><small class="note">Prototype d'entrainement. Ne remplace ni la formation reelle, ni le manuel de vol, ni les consignes du club. Donnees terrain (QFU, piste) a confirmer sur la carte VAC officielle. &nbsp;<b style="color:#6a86b5">Version 2026-12-24 n</b></small></p>
+      <p style="margin-top:12px"><small class="note">Prototype d'entrainement. Ne remplace ni la formation reelle, ni le manuel de vol, ni les consignes du club. Donnees terrain (QFU, piste) a confirmer sur la carte VAC officielle. &nbsp;<b style="color:#6a86b5">Version 2026-12-28 o</b></small></p>
       </div>
     </div>
   </div>
@@ -913,6 +913,26 @@ scene.add(aircraft);
   window.__extHide.push(canopy);   // cacher la bulle teintee en vue cockpit (sinon demi-cercle sombre sur la planche)
   const wsFrame=new THREE.Mesh(new THREE.TorusGeometry(0.40,0.02,8,22,Math.PI), white);
   wsFrame.position.set(0,0.30,-0.70); wsFrame.rotation.z=Math.PI; wsFrame.rotation.x=-1.15; aircraft.add(wsFrame);
+
+  // ===== structure arriere de cabine (visible seulement en vue cockpit) =====
+  // Bloque la vue vers l'arriere (comme dans le vrai avion) tout en laissant les cotes et le dessus degages.
+  {
+    const trimMat=new THREE.MeshLambertMaterial({color:0x6b7484, emissive:0x1a1e26});   // garnissage clair, un peu eclaire
+    const shellMat=new THREE.MeshLambertMaterial({color:0xd9dce3, emissive:0x111318});  // coque claire (turtledeck)
+    const rear=new THREE.Group();
+    // paroi arriere incurvee (demi-coque) qui ferme tout le fond de cabine derriere les sieges
+    const wall=new THREE.Mesh(new THREE.SphereGeometry(0.5,22,16,0,Math.PI*2,0,Math.PI*0.62), trimMat);
+    wall.scale.set(1.0,1.15,0.7); wall.position.set(0,0.12,0.5); rear.add(wall);  // demi-dome, ouverture vers l'avant
+    // appuie-tete bas et arrondis, a hauteur d'epaule
+    [-0.2,0.2].forEach(x=>{ const hr=new THREE.Mesh(new THREE.SphereGeometry(0.10,14,12), trimMat); hr.scale.set(1,1.2,0.85); hr.position.set(x,0.58,0.26); rear.add(hr); });
+    // turtledeck : coque qui monte derriere les tetes jusqu'a hauteur des yeux et ferme le dessus-arriere
+    const deck=new THREE.Mesh(new THREE.SphereGeometry(0.52,22,16,0,Math.PI*2,0,Math.PI*0.52), shellMat);
+    deck.scale.set(1.04,1.5,2.4); deck.position.set(0,0.06,0.72); rear.add(deck);
+    // arceau/cadre arriere de verriere qui ferme le haut derriere la tete (laisse le zenith degage)
+    const bow=new THREE.Mesh(new THREE.TorusGeometry(0.34,0.03,8,24,Math.PI), shellMat);
+    bow.position.set(0,0.46,0.30); bow.rotation.x=0.5; rear.add(bow);
+    aircraft.add(rear); window.__cockpitRear=[rear];
+  }
 
   // ===== surfaces effilees (profil) : helper =====
   const ctlMat=new THREE.MeshLambertMaterial({color:0xe7e9ee});
@@ -2054,47 +2074,58 @@ function updateApproach(){ const P=window.__papi, el=document.getElementById('ap
 // ===================================================================
 //  DIDACTICIEL D'APPROCHE (circuit vent arriere / base / finale)
 // ===================================================================
-let tutoActive=false, tutoIdx=1, tutoWP=[], tutoRdir=null, tutoMin=false;
+let tutoActive=false, tutoIdx=1, tutoWP=[], tutoRdir=null, tutoMin=false, tutoFlew=false;
+// Tour de piste complet calque sur la fiche d'harmonisation F-JYCU (circuit 1000 ft sol / 1200 ft QNH).
+// alt = cible QNH en pieds (terrain 225 ft) pour les paliers ; spdMid = vitesse cible km/h.
+const TUTO_TAKEOFF={ name:'Point d\'attente · Décollage', pwr:'plein gaz', att:'—', spd:'—', spdMid:null, vz:null, alt:null,
+  tip:'Aligné piste 04, 1 cran de volets, Phare + Pompe ON. Plein gaz, bille centrée : soulagez la roue à 50, rotation à 80 km/h.' };
 const TUTO_LEGS=[
-  { name:'Vent arrière', pwr:'3900 rpm', att:'-1 d', spd:'110-120', spdMid:115, vz:null, alt:1225,
-    tip:'Palier à 1000 ft sol, parallèle à la piste, piste sur votre gauche. Préparez la réduction au travers du seuil.' },
-  { name:'Réduction / base', pwr:'3300 rpm', att:'-3 d', spd:'100', spdMid:100, vz:'-400 ft/min', alt:null,
-    tip:'Au travers du seuil : réduisez, 1 cran de volets, débutez la descente, puis virez en étape de base.' },
-  { name:'Dernier virage', pwr:'3300 rpm', att:'-4 d', spd:'95', spdMid:95, vz:'-300 ft/min', alt:null,
-    tip:'Virez vers l’axe de piste. Surveillez la vitesse, ne descendez pas sous le plan.' },
-  { name:'Finale', pwr:'3300-3500', att:'-4/-5 d', spd:'90-100', spdMid:95, vz:'-200/-300 ft/min', alt:null,
-    tip:'Aligné sur l’axe. Visez les bandes d’aboutissement, plan ~4.5° (PAPI : 2 blancs + 2 rouges).' }
+  { name:'Montée initiale', pwr:'plein gaz', att:'+8 d', spd:'100-110', spdMid:105, vz:null, alt:null,
+    tip:'Après décollage : 100 km/h (1 cran) puis 110 km/h volets rentrés. Montez dans l\'axe, bille centrée.' },
+  { name:'Montée · PPTHV · 1er virage', pwr:'4600 rpm', att:'+6 d', spd:'130', spdMid:130, vz:null, alt:null,
+    tip:'À 300 ft sol : PPTHV (Phare OFF, Pompe OFF, Volets rentrés). À 500 ft sol, 1er virage à gauche à vitesse constante.' },
+  { name:'Vent arrière', pwr:'3900 rpm', att:'-1 d', spd:'110', spdMid:110, vz:null, alt:1225,
+    tip:'Palier d\'attente à 1000 ft sol, piste à gauche, 110 km/h, volets rentrés. Annoncez « vent arrière ». Au travers du seuil, annoncez « base » et réduisez.' },
+  { name:'Base / descente', pwr:'3300 rpm', att:'-3 d', spd:'100', spdMid:100, vz:'-400 ft/min', alt:null,
+    tip:'1 cran de volets, descente à 100 km/h (1,45 Vs1), environ -400 ft/min. Virez vers l\'axe, dernier virage à vitesse constante.' },
+  { name:'Finale', pwr:'4200 rpm', att:'-4 d', spd:'100', spdMid:100, vz:'-300 ft/min', alt:null,
+    tip:'Aligné sur l\'axe. PPTHV : Phare ON, Pompe ON, volets pleins sortis. 100 km/h (vent < 10 kt). Annoncez « finale ». Remise de gaz si axe, plan ou vitesse incorrects.' },
+  { name:'Courte finale', pwr:'réduire', att:'-4 d', spd:'100', spdMid:95, vz:'-300 ft/min', alt:null,
+    tip:'Tenez l\'axe et le plan (~3,5°). Visez les bandes d\'aboutissement. Réduisez progressivement les gaz.' }
 ];
 const TUTO_FLARE={ name:'Arrondi / toucher', pwr:'réduits', att:'cabrer doux', spd:'~75', spdMid:75, vz:null, alt:null,
-  tip:'Gaz réduits, arrondissez, laissez l’avion se poser en douceur sur le train principal.' };
+  tip:'Gaz réduits, arrondissez, laissez l\'avion se poser en douceur sur le train principal, roue avant en l\'air.' };
 function buildPattern(){
   const rdir=headingToDir(RUNWAY.heading); tutoRdir=rdir;
-  const side=new THREE.Vector3(rdir.z,0,-rdir.x);   // cote gauche du circuit (piste à gauche en vent arrière)
-  const RL=RUNWAY.len/2, W=1000;
-  const yAlt = ft=> (ft-FIELD_ELEV_FT)/M2FT;
-  function wp(f,s,yy){ const p=rdir.clone().multiplyScalar(f).add(side.clone().multiplyScalar(s)); return {X:p.x,Z:p.z,y:yy}; }
+  const side=new THREE.Vector3(rdir.z,0,-rdir.x);   // cote gauche du circuit (piste a gauche en vent arriere)
+  const RL=RUNWAY.len/2, W=1150;                     // circuit a gauche, largeur confortable (pas trop serre)
+  const h = aglFt=> AC.gearHeight + (aglFt<=0?0:aglFt/M2FT);   // hauteur sol -> y monde
+  function wp(f,s,aglFt){ const p=rdir.clone().multiplyScalar(f).add(side.clone().multiplyScalar(s)); return {X:p.x,Z:p.z,y:h(aglFt)}; }
   tutoWP=[
-    wp(RL+600,   W, yAlt(1225)),   // 0 entrée vent arrière
-    wp(-RL,      W, yAlt(1225)),   // 1 travers seuil 04 (réduire, descendre)
-    wp(-RL-1100, W, yAlt(1000)),   // 2 virage base
-    wp(-RL-1800, 0, yAlt(650)),    // 3 établi finale (axe) : plan ~3.5° croisant le seuil à ~50 ft
-    wp(-RL+250,  0, AC.gearHeight) // 4 point d'aboutissement SUR la piste (250 m après le seuil 04)
+    wp(-RL+30,   0,     0),     // 0 depart aligne piste 04 (au sol)
+    wp( RL+450,  0,     300),   // 1 montee initiale, 300 ft sol
+    wp( RL+780,  650,   700),   // 2 1er virage a gauche vers la crosswind, en montee
+    wp(-RL+150,  W,     1000),  // 3 vent arriere, travers seuil, 1000 ft sol
+    wp(-RL-1050, W*0.6, 650),   // 4 base, en descente
+    wp(-RL-1650, 0,     380),   // 5 finale etablie (axe), plan ~3.5 deg
+    wp(-RL+220,  0,     0)      // 6 aboutissement sur la piste
   ];
   window.__tutoWP=tutoWP;
 }
 function startTuto(){
-  buildPattern(); tutoActive=true; window.__tutoActive=true; tutoIdx=1; window.__tutoIdx=1; tutoMin=false;
-  const A=tutoWP[0], dw=tutoRdir.clone().multiplyScalar(-1);   // sens vent arrière = opposé 04
-  state.pos.set(A.X, A.y, A.Z);
-  state.vel.copy(dw.clone().multiplyScalar(115*KMH)); state.vel.y=0;
-  const q=new THREE.Quaternion(); q.setFromUnitVectors(new THREE.Vector3(0,0,-1), dw); state.quat.copy(q);
-  setSystems(true); state.rpm=3900; state.throttle=0.55; state.flaps=1; state.onGround=false;
-  state.sys.parkBrake=false; state.sys.trim=-1; state.crashed=false; state.paused=false;
+  buildPattern(); tutoActive=true; window.__tutoActive=true; tutoIdx=1; window.__tutoIdx=1; tutoMin=false; tutoFlew=false;
+  const thr=tutoWP[0];                       // depart aligne au seuil 04, pret au decollage
+  state.pos.set(thr.X, AC.gearHeight, thr.Z);
+  state.vel.set(0,0,0);
+  const q=new THREE.Quaternion(); q.setFromUnitVectors(new THREE.Vector3(0,0,-1), tutoRdir); state.quat.copy(q);
+  setSystems(true); state.rpm=1400; state.throttle=0.08; state.flaps=1; state.onGround=true;
+  state.sys.parkBrake=false; state.sys.trim=0; state.crashed=false; state.paused=false;
+  if('phare' in state.sys) state.sys.phare=true; if('pump' in state.sys) state.sys.pump=true;
   state.headYaw=0; state.headPitch=0;
   if(window.syncPanels) syncPanels();
   document.getElementById('mc').style.display='block';
   menuOpen=false; document.getElementById('menu').style.display='none';
-  banner('Approche guidée : suivez le tracé jaune sur le GPS');
+  banner('Tour de piste guidé : alignez-vous et décollez (plein gaz, rotation à 80 km/h)');
   last=performance.now();
 }
 function stopTuto(){ tutoActive=false; window.__tutoActive=false;
@@ -2111,19 +2142,25 @@ function updateTuto(){
     if(dh < (tutoIdx>=tutoWP.length-2?300:260)) tutoIdx++;
   }
   window.__tutoIdx=tutoIdx;
+  if(agl>12 || state.ias>80) tutoFlew=true;    // a decolle au moins une fois
   // etape courante
   let leg, step;
   if(state.onGround && state.ias<30){
-    if(onRunway()){ leg={name:'Posé sur la piste !',pwr:'—',att:'—',spd:'—',vz:null,alt:null,tip:'Atterrissage réussi, bravo. Relancez l’approche depuis le Menu pour recommencer.'}; step='FIN'; }
-    else { leg={name:'Posé hors piste',pwr:'—',att:'—',spd:'—',vz:null,alt:null,tip:'Vous vous êtes posé à côté de la piste. Un atterrissage réussi se fait sur la piste : relancez l’approche.'}; step='!'; }
+    if(!tutoFlew){ leg=TUTO_TAKEOFF; step='Départ'; }
+    else if(onRunway()){ leg={name:'Posé sur la piste !',pwr:'—',att:'—',spd:'—',vz:null,alt:null,tip:'Atterrissage réussi, bravo. Relancez le tour de piste depuis le Menu pour recommencer.'}; step='FIN'; }
+    else { leg={name:'Posé hors piste',pwr:'—',att:'—',spd:'—',vz:null,alt:null,tip:'Vous vous êtes posé à côté de la piste. Un atterrissage réussi se fait sur la piste : relancez le tour de piste.'}; step='!'; }
   }
-  else if(tutoIdx>=tutoWP.length-1 && agl<18){ leg=TUTO_FLARE; step='5/5'; }
-  else { const li=Math.min(tutoIdx-1,TUTO_LEGS.length-1); leg=TUTO_LEGS[li]; step=(li+1)+'/5'; }
+  else if(tutoIdx>=tutoWP.length-1 && agl<18){ leg=TUTO_FLARE; step='Arrondi'; }
+  else { const li=Math.min(tutoIdx-1,TUTO_LEGS.length-1); leg=TUTO_LEGS[li]; step=(li+1)+'/6'; }
   // consigne live : TOUJOURS une direction vers le prochain point (pour suivre / rejoindre le plan),
   // puis un avis vitesse/altitude. Ne s'arrete jamais : si on sort du plan, dit comment y revenir.
   let cue='', cls='ok';
   const onGroundStop = state.onGround && state.ias<30;
-  if(onGroundStop){ cue=leg.tip||''; cls=(step==='FIN')?'ok':'hi'; }
+  if(onGroundStop){
+    if(!tutoFlew){ cue='Plein gaz, bille centrée, rotation à 80 km/h.'; cls='hi'; }
+    else if(step==='FIN'){ cue='Posé sur la piste, bravo !'; cls='ok'; }
+    else { cue='Posé hors piste : relancez le tour de piste depuis le Menu.'; cls='hi'; }
+  }
   else {
     window.__tutoGoAround=false;
     // direction vers le prochain point
@@ -2498,7 +2535,7 @@ function toggleSound(){ audioOn=!audioOn; initAudio(); if(audio&&audio.ctx.state
 function updateHUD(){
   const power=elecOn(); const now=performance.now();
   document.getElementById('hIas').textContent=Math.round(state.ias);
-  document.getElementById('hAlt').textContent=Math.max(0,Math.round((state.pos.y-AC.gearHeight)*M2FT));  // hauteur sol (AGL)
+  document.getElementById('hAlt').textContent=Math.round(altFt());  // altitude QNH (niveau mer), comme un altimetre reel
   document.getElementById('hVs').textContent=Math.round(state.vs/10)*10;
   document.getElementById('hHdg').textContent=String(Math.round(headingDeg())%360).padStart(3,'0');
   document.getElementById('hRpm').textContent=power?Math.round(state.rpm/10)*10:'---';
@@ -2581,6 +2618,7 @@ function loop(now){
   if(window.__extHide) window.__extHide.forEach(m=>m.visible=!cockpit);
   if(window.__ckLabels) window.__ckLabels.forEach(m=>m.visible=cockpit && !isMobile);  // masquees sur mobile (commandes a l'ecran)
   if(window.__intHide) window.__intHide.forEach(m=>m.visible=cockpit);  // interieur (planche/console) masque en vue externe
+  if(window.__cockpitRear) window.__cockpitRear.forEach(m=>m.visible=cockpit);  // structure arriere de cabine : visible seulement en cockpit
   if(window.__sideGlass) window.__sideGlass.forEach(m=>m.visible=cockpit);
   if(window.__acShadow){ const sh=window.__acShadow; const agl=Math.max(0,state.pos.y-AC.gearHeight);
     const f=new THREE.Vector3(0,0,-1).applyQuaternion(state.quat);
