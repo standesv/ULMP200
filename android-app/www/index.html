@@ -438,7 +438,7 @@
         <p style="margin-top:6px"><small class="note"><b>Regarder dans le cockpit :</b> <b>maintenez le clic et glissez</b> la souris. <kbd>Espace</kbd> recentre. <b>Un clic simple</b> actionne une commande (interrupteurs, cle magnetos, DEMARREUR, volets, frein de parc, starter, parachute). <b>Decollage :</b> plein gaz (<kbd>Maj</kbd>), a 80 km/h tirer le manche. Sur mobile : glisser pour regarder, taper pour actionner.</small></p>
       </div>
 
-      <p style="margin-top:12px"><small class="note">Prototype d'entrainement. Ne remplace ni la formation reelle, ni le manuel de vol, ni les consignes du club. Donnees terrain (QFU, piste) a confirmer sur la carte VAC officielle. &nbsp;<b style="color:#6a86b5">Version 2026-12-28 o</b></small></p>
+      <p style="margin-top:12px"><small class="note">Prototype d'entrainement. Ne remplace ni la formation reelle, ni le manuel de vol, ni les consignes du club. Donnees terrain (QFU, piste) a confirmer sur la carte VAC officielle. &nbsp;<b style="color:#6a86b5">Version 2026-12-28 p</b></small></p>
       </div>
     </div>
   </div>
@@ -1130,7 +1130,7 @@ addEventListener('keydown',e=>{ keys[e.code]=true;
   if(e.code==='KeyF') setFlaps(state.flaps+1);
   if(e.code==='KeyG') setFlaps(state.flaps-1);
   if(e.code==='Comma'){ state.sys.trim=Math.max(-8,state.sys.trim-1); if(window.syncPanels) syncPanels(); }
-  if(e.code==='Period'){ state.sys.trim=Math.min(4,state.sys.trim+1); if(window.syncPanels) syncPanels(); }
+  if(e.code==='Period'){ state.sys.trim=Math.min(8,state.sys.trim+1); if(window.syncPanels) syncPanels(); }
   if(e.code==='Space'){ state.headYaw=0; state.headPitch=0; }
 });
 addEventListener('keyup',e=>{ keys[e.code]=false; });
@@ -1227,7 +1227,7 @@ function setTilt(on){
 })();
 document.getElementById('bFlapD').onclick=()=>{ setFlaps(state.flaps+1); updateCtlLabels(); };
 document.getElementById('bFlapU').onclick=()=>{ setFlaps(state.flaps-1); updateCtlLabels(); };
-function setTrim(n){ state.sys.trim=THREE.MathUtils.clamp(n,-8,4); if(window.syncPanels) syncPanels(); updateCtlLabels(); }
+function setTrim(n){ state.sys.trim=THREE.MathUtils.clamp(n,-8,8); if(window.syncPanels) syncPanels(); updateCtlLabels(); }
 document.getElementById('bTrimU').onclick=()=>setTrim(state.sys.trim+1);   // cabre (nez vers le haut)
 document.getElementById('bTrimD').onclick=()=>setTrim(state.sys.trim-1);   // pique
 function updateCtlLabels(){
@@ -1308,7 +1308,7 @@ function consoleAct(act){
   else if(act==='para'){ state.para=true; state.sys.running=false; }
   else if(act==='throttleUp') state.throttle=Math.min(1,state.throttle+0.15);
   else if(act==='throttleDn') state.throttle=Math.max(0,state.throttle-0.15);
-  else if(act==='trimUp'){ state.sys.trim=Math.min(4,state.sys.trim+1); syncPanels(); updateCtlLabels(); }
+  else if(act==='trimUp'){ state.sys.trim=Math.min(8,state.sys.trim+1); syncPanels(); updateCtlLabels(); }
   else if(act==='trimDn'){ state.sys.trim=Math.max(-8,state.sys.trim-1); syncPanels(); updateCtlLabels(); }
 }
 // zones cliquables de la planche (coords canvas 1600x720)
@@ -2410,7 +2410,7 @@ function stepPhysics(dt){
   const bank=rollAngle(), pitch=pitchAngle();
   let rollRate, pitchRate, yawRate;
   // assiette max sans decrocher (selon volets), pour ne jamais commander un decrochage a la rotation
-  const aoaMax = THREE.MathUtils.degToRad(THREE.MathUtils.radToDeg(flapDefs[state.flaps].stall) - 2.5);
+  const aoaMax = THREE.MathUtils.degToRad(THREE.MathUtils.radToDeg(flapDefs[state.flaps].stall) - 1.5);  // marge reduite : on peut cabrer plus (sans commander le decrochage)
   if(state.onGround){
     rollRate  = bank*4;                       // garde les ailes a plat
     // le nez reste sur le train tant que Vr n'est pas atteinte : l'autorite a cabrer
@@ -2427,7 +2427,7 @@ function stepPhysics(dt){
     const targetBank  = -kRoll*0.60;                          // jusqu'a ~34 deg
     // le trim (en doigts) fixe l'assiette visee du palier ; le manche ajoute pour manoeuvrer
     const trimPitch = THREE.MathUtils.degToRad(DOIGT0 + state.sys.trim*DOIGTK);
-    const targetPitch = Math.min(trimPitch + kPitch*0.16, aoaMax);  // plafonne sous le decrochage
+    const targetPitch = Math.min(trimPitch + kPitch*0.20, aoaMax);  // manche plus efficace a cabrer (plafonne sous le decrochage)
     rollRate  = THREE.MathUtils.clamp((bank - targetBank)*2.6, -1.8,1.8)*eff;
     pitchRate = THREE.MathUtils.clamp((targetPitch - pitch)*2.2, -1.3,1.3)*eff;
     const turn = -(G*Math.tan(THREE.MathUtils.clamp(bank,-1.2,1.2)))/Math.max(V,18);
