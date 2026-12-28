@@ -438,7 +438,7 @@
         <p style="margin-top:6px"><small class="note"><b>Regarder dans le cockpit :</b> <b>maintenez le clic et glissez</b> la souris. <kbd>Espace</kbd> recentre. <b>Un clic simple</b> actionne une commande (interrupteurs, cle magnetos, DEMARREUR, volets, frein de parc, starter, parachute). <b>Decollage :</b> plein gaz (<kbd>Maj</kbd>), a 80 km/h tirer le manche. Sur mobile : glisser pour regarder, taper pour actionner.</small></p>
       </div>
 
-      <p style="margin-top:12px"><small class="note">Prototype d'entrainement. Ne remplace ni la formation reelle, ni le manuel de vol, ni les consignes du club. Donnees terrain (QFU, piste) a confirmer sur la carte VAC officielle. &nbsp;<b style="color:#6a86b5">Version 2026-12-28 v</b></small></p>
+      <p style="margin-top:12px"><small class="note">Prototype d'entrainement. Ne remplace ni la formation reelle, ni le manuel de vol, ni les consignes du club. Donnees terrain (QFU, piste) a confirmer sur la carte VAC officielle. &nbsp;<b style="color:#6a86b5">Version 2026-12-28 w</b></small></p>
       </div>
     </div>
   </div>
@@ -938,17 +938,24 @@ scene.add(aircraft);
   const metal=new THREE.MeshLambertMaterial({color:0xcbcfd6});
   const glass=new THREE.MeshLambertMaterial({color:0x5b7384,transparent:true,opacity:0.46,side:THREE.DoubleSide,depthWrite:false});
 
-  // ===== fuselage lisse (revolution), nez vers -Z =====
-  const prof=[[0.04,2.55],[0.15,2.40],[0.30,2.05],[0.40,1.5],[0.43,0.7],[0.43,-0.1],
-              [0.39,-0.85],[0.29,-1.6],[0.17,-2.25],[0.05,-2.55]];
-  const fus=new THREE.Mesh(new THREE.LatheGeometry(prof.map(p=>new THREE.Vector2(p[0],p[1])),28), white);
+  // ===== fuselage lisse (revolution), nez vers -Z — profil effile facon Pioneer 200 =====
+  // nez long et fin -> maitre-couple vers le poste -> bulle -> cone arriere elance
+  const prof=[[0.03,2.62],[0.10,2.45],[0.19,2.15],[0.28,1.75],[0.37,1.25],[0.43,0.6],[0.45,-0.05],
+              [0.45,-0.7],[0.42,-1.25],[0.35,-1.8],[0.25,-2.25],[0.13,-2.6],[0.04,-2.78]];
+  const fus=new THREE.Mesh(new THREE.LatheGeometry(prof.map(p=>new THREE.Vector2(p[0],p[1])),32), white);
   fus.rotation.x=-Math.PI/2; aircraft.add(fus);
   window.__extHide=[fus];
 
-  // ===== verriere bulle teintee (teardrop) + cadre + interieur visible de l'exterieur =====
-  const canopy=new THREE.Mesh(new THREE.SphereGeometry(0.45,24,18,0,Math.PI*2,0,Math.PI*0.60), glass);
-  canopy.scale.set(0.86,0.80,2.10); canopy.position.set(0,0.30,-0.18); aircraft.add(canopy);
+  // ===== verriere bulle teintee (teardrop) faconnee + TURTLEDECK (epine dorsale) =====
+  // bulle plus basse/longue, fondue dans une carene arriere qui descend vers la derive
+  const canopy=new THREE.Mesh(new THREE.SphereGeometry(0.45,28,20,0,Math.PI*2,0,Math.PI*0.56), glass);
+  canopy.scale.set(0.80,0.74,2.35); canopy.position.set(0,0.30,-0.28); aircraft.add(canopy);
   window.__extHide.push(canopy);   // cacher la bulle teintee en vue cockpit (sinon demi-cercle sombre sur la planche)
+  // TURTLEDECK : carene dorsale (demi-dome allonge) derriere la bulle, qui descend vers la derive
+  {
+    const td=new THREE.Mesh(new THREE.SphereGeometry(0.44,28,16,0,Math.PI*2,0,Math.PI*0.5), white);
+    td.scale.set(0.80,0.62,1.95); td.position.set(0,0.05,1.45); td.rotation.x=-0.05; aircraft.add(td); window.__extHide.push(td);
+  }
   // cadre de verriere (montants blancs) : pare-brise + arceau central + rail de base
   const frameW=new THREE.MeshLambertMaterial({color:0xeef0f3});
   const wsFrame=new THREE.Mesh(new THREE.TorusGeometry(0.40,0.022,8,24,Math.PI), frameW);
@@ -988,13 +995,13 @@ scene.add(aircraft);
   // Le sommet de la bosse est place a 9.33 deg sous l'axe depuis l'oeil (0,0.70,-0.30),
   // donc "bosse sur l'horizon" == assiette DOIGT0 == 0 doigt : les preaffichages restent exacts.
   {
-    const cowlMat=new THREE.MeshLambertMaterial({color:0xe9ebef});
+    const cowlMat=new THREE.MeshLambertMaterial({color:0x2b2e35});   // capot anti-reflet MATE SOMBRE (comme un vrai avion), plus de "bloc blanc"
     const cowl=new THREE.Group();
     // coque du capot : descend du bas du pare-brise vers le spinner
     const body=new THREE.Mesh(new THREE.SphereGeometry(0.5,24,16,0,Math.PI*2,0,Math.PI*0.5), cowlMat);
     body.scale.set(0.95,0.42,2.6); body.position.set(0,0.05,-1.7); cowl.add(body);
     // joue laterale legere pour fermer les flancs du capot
-    const sideMat=new THREE.MeshLambertMaterial({color:0xdfe2e7});
+    const sideMat=new THREE.MeshLambertMaterial({color:0x363a44});   // bosse un poil plus claire -> reste visible comme repere preaffichage
     // BOSSE centrale : sommet exact a (0, 0.511, -1.45) -> 9.33 deg sous l'axe
     const hump=new THREE.Mesh(new THREE.SphereGeometry(0.19,22,16,0,Math.PI*2,0,Math.PI*0.6), sideMat);
     hump.scale.set(1.05,1.0,1.95); hump.position.set(0,0.291,-1.45); cowl.add(hump);  // sommet cale sur l'horizon a 0 doigt
@@ -1764,10 +1771,10 @@ let panelTex=new THREE.CanvasTexture(panelCan); panelTex.anisotropy=8;
   const orange=new THREE.MeshLambertMaterial({color:0xff7a00});
   const red=new THREE.MeshLambertMaterial({color:0xcc2320});
   const g=new THREE.Group();
-  // plancher + flancs clairs (pour ne pas avoir un trou noir en vue plongeante)
-  const floorM=new THREE.MeshLambertMaterial({color:0x3a3f47});
+  // plancher + flancs SOMBRES (interieur cockpit realiste ; plus de masse pale)
+  const floorM=new THREE.MeshLambertMaterial({color:0x1d2026});
   const floor=new THREE.Mesh(new THREE.BoxGeometry(1.1,0.04,1.1), floorM); floor.position.set(0,-0.34,-0.35); g.add(floor);
-  [-1,1].forEach(s=>{ const wall=new THREE.Mesh(new THREE.BoxGeometry(0.06,0.4,1.1), new THREE.MeshLambertMaterial({color:0x33373e}));
+  [-1,1].forEach(s=>{ const wall=new THREE.Mesh(new THREE.BoxGeometry(0.06,0.4,1.1), new THREE.MeshLambertMaterial({color:0x191b21}));
     wall.position.set(s*0.55,-0.14,-0.35); g.add(wall); });
   // deux sieges baquets facon P200
   [-0.27,0.27].forEach(px=>{ const seat=new THREE.Mesh(new THREE.BoxGeometry(0.34,0.08,0.34), new THREE.MeshLambertMaterial({color:0x23262b}));
@@ -1775,7 +1782,7 @@ let panelTex=new THREE.CanvasTexture(panelCan); panelTex.anisotropy=8;
     const back=new THREE.Mesh(new THREE.BoxGeometry(0.34,0.4,0.08), new THREE.MeshLambertMaterial({color:0x26292f}));
     back.position.set(px,-0.08,0.2); back.rotation.x=-0.18; g.add(back); });
   // tunnel console central
-  const tun=new THREE.Mesh(new THREE.BoxGeometry(0.26,0.13,0.78), grey); tun.position.set(0,-0.11,-0.5); g.add(tun);
+  const tun=new THREE.Mesh(new THREE.BoxGeometry(0.26,0.13,0.78), new THREE.MeshLambertMaterial({color:0x202329})); tun.position.set(0,-0.11,-0.5); g.add(tun);
   const tunTop=new THREE.Mesh(new THREE.BoxGeometry(0.24,0.02,0.76), new THREE.MeshLambertMaterial({color:0x202329})); tunTop.position.set(0,-0.04,-0.5); g.add(tunTop);
   // manette des gaz (gauche)
   const thrG=new THREE.Group(); thrG.position.set(-0.1,-0.035,-0.76);
@@ -1827,18 +1834,10 @@ let panelTex=new THREE.CanvasTexture(panelCan); panelTex.anisotropy=8;
     const sp=new THREE.Sprite(new THREE.SpriteMaterial({map:t,transparent:true,depthTest:false,depthWrite:false,toneMapped:false}));
     sp.scale.set(0.108,0.030,1); sp.renderOrder=20; return sp;
   }
-  const labels=[
-    ['GAZ','#8fe0a8',-0.1,0.055,-0.80],
-    ['TRIM','#9fc4ff',-0.19,0.035,-0.72],
-    ['VOLETS','#ffd479',0.02,0.06,-0.60],
-    ['STARTER','#cfe0ff',0.11,0.045,-0.80],
-    ['PARACHUTE','#ff9a6a',0.02,0.17,-0.60],
-    ['FREIN P.','#ff8a8a',-0.02,-0.07,-0.40],
-  ];
-  labels.forEach(l=>{ const sp=makeLabel(l[0],l[1]); sp.position.set(l[2],l[3],l[4]); g.add(sp);
-    window.__ckLabels=window.__ckLabels||[]; window.__ckLabels.push(sp); });
-
+  // (etiquettes flottantes GAZ/STARTER/TRIM/PARACHUTE/VOLETS supprimees : elles encombraient
+  //  la vue et faisaient doublon avec les boutons a l'ecran)
   window.__intHide=window.__intHide||[]; window.__intHide.push(g);   // console/sieges : masques en vue externe
+  g.position.y=-0.14;   // console abaissee : ne recouvre plus le bas des instruments
   aircraft.add(g);
   // commandes cliquables (clic souris)
   registerClick(window.__flapG,'flap'); registerClick(window.__parkG,'park');
