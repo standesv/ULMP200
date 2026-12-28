@@ -438,7 +438,7 @@
         <p style="margin-top:6px"><small class="note"><b>Regarder dans le cockpit :</b> <b>maintenez le clic et glissez</b> la souris. <kbd>Espace</kbd> recentre. <b>Un clic simple</b> actionne une commande (interrupteurs, cle magnetos, DEMARREUR, volets, frein de parc, starter, parachute). <b>Decollage :</b> plein gaz (<kbd>Maj</kbd>), a 80 km/h tirer le manche. Sur mobile : glisser pour regarder, taper pour actionner.</small></p>
       </div>
 
-      <p style="margin-top:12px"><small class="note">Prototype d'entrainement. Ne remplace ni la formation reelle, ni le manuel de vol, ni les consignes du club. Donnees terrain (QFU, piste) a confirmer sur la carte VAC officielle. &nbsp;<b style="color:#6a86b5">Version 2026-12-28 u</b></small></p>
+      <p style="margin-top:12px"><small class="note">Prototype d'entrainement. Ne remplace ni la formation reelle, ni le manuel de vol, ni les consignes du club. Donnees terrain (QFU, piste) a confirmer sur la carte VAC officielle. &nbsp;<b style="color:#6a86b5">Version 2026-12-28 v</b></small></p>
       </div>
     </div>
   </div>
@@ -998,26 +998,7 @@ scene.add(aircraft);
     // BOSSE centrale : sommet exact a (0, 0.511, -1.45) -> 9.33 deg sous l'axe
     const hump=new THREE.Mesh(new THREE.SphereGeometry(0.19,22,16,0,Math.PI*2,0,Math.PI*0.6), sideMat);
     hump.scale.set(1.05,1.0,1.95); hump.position.set(0,0.291,-1.45); cowl.add(hump);  // sommet cale sur l'horizon a 0 doigt
-    // CASQUETTE anti-reflet (coaming) a la jonction capot/pare-brise : bourrelet matelasse
-    // gris charbon. En MeshBasic (toneMapped:false) pour NE JAMAIS etre ecrase en noir par l'ACES :
-    // c'est ce qui faisait apparaitre une "bande noire" en bas du champ de vision.
-    {
-      // texture du bourrelet : degrade vertical (haut eclaire -> bas sombre) + surpiqures
-      const cc=document.createElement('canvas'); cc.width=128; cc.height=32; const cx2=cc.getContext('2d');
-      const gr=cx2.createLinearGradient(0,0,0,32); gr.addColorStop(0,'#575d68'); gr.addColorStop(0.5,'#3a3f49'); gr.addColorStop(1,'#23272e');
-      cx2.fillStyle=gr; cx2.fillRect(0,0,128,32);
-      cx2.strokeStyle='rgba(20,22,27,0.6)'; cx2.lineWidth=1;
-      for(let sx=4;sx<128;sx+=9){ cx2.beginPath(); cx2.moveTo(sx,6); cx2.lineTo(sx,26); cx2.stroke(); }  // surpiqures
-      const coamTex=new THREE.CanvasTexture(cc);
-      const coamMat=new THREE.MeshBasicMaterial({map:coamTex, toneMapped:false});
-      // bourrelet arrondi (demi-rouleau) le long de la base du pare-brise
-      const coam=new THREE.Mesh(new THREE.CylinderGeometry(0.055,0.055,0.98,20,1,false,0,Math.PI), coamMat);
-      coam.rotation.z=Math.PI/2; coam.rotation.y=Math.PI;            // axe selon X, face bombee vers le pilote/haut
-      coam.position.set(0,0.305,-0.75); cowl.add(coam);
-      // fin liseré clair sur l'arête avant du bourrelet (reflet) -> donne le relief
-      const hl=new THREE.Mesh(new THREE.BoxGeometry(0.96,0.012,0.02), new THREE.MeshBasicMaterial({color:0x6a717d, toneMapped:false}));
-      hl.position.set(0,0.345,-0.72); hl.rotation.x=-0.25; cowl.add(hl);
-    }
+    // (plus de casquette/bourrelet devant la planche : il masquait le bas des instruments)
     aircraft.add(cowl); window.__cowl=[cowl];
   }
 
@@ -1765,21 +1746,13 @@ let panelTex=new THREE.CanvasTexture(panelCan); panelTex.anisotropy=8;
   const face=new THREE.Mesh(new THREE.PlaneGeometry(1.30,0.528),
     new THREE.MeshBasicMaterial({map:panelTex,side:THREE.DoubleSide,toneMapped:false}));
   face.position.set(0,0.27,-0.93); face.rotation.x=-0.33; g.add(face);
-  // bas de planche + pupitre : surface NON eclairee (gris constant, jamais noir) qui descend
-  // de la planche vers le pilote pour fermer le bas (remplace l'ancienne bande noire)
-  const lowMat=new THREE.MeshBasicMaterial({color:0x323847, toneMapped:false});
-  const lower=new THREE.Mesh(new THREE.BoxGeometry(1.36,0.30,0.12), lowMat);
-  lower.position.set(0,-0.04,-0.86); lower.rotation.x=-0.33; g.add(lower);
-  // plancher de cockpit : surface claire et constante sous la planche (evite tout fond sombre
-  // residuel en vue plongeante), dimensionnee proprement (plus la dalle de diagnostic surdimensionnee)
-  const lap=new THREE.Mesh(new THREE.BoxGeometry(1.7,1.5,0.05), new THREE.MeshBasicMaterial({color:0x2c313e, toneMapped:false}));
-  lap.position.set(0,-0.42,-0.42); lap.rotation.x=-1.30; g.add(lap);
-  // liston clair a la jonction planche / bas de planche
-  const trim=new THREE.Mesh(new THREE.BoxGeometry(1.32,0.016,0.13),
-    new THREE.MeshBasicMaterial({color:0x4a5366, toneMapped:false}));
-  trim.position.set(0,0.07,-0.9); trim.rotation.x=-0.33; g.add(trim);
+  // (plus d'apron/bourrelet gris DEVANT la planche : ils masquaient le bas des instruments)
+  // plancher de cockpit : surface claire et constante BIEN SOUS la planche (evite tout fond
+  // sombre residuel en vue plongeante). Placee bas et en retrait : ne recouvre aucun instrument.
+  const lap=new THREE.Mesh(new THREE.BoxGeometry(1.7,1.4,0.05), new THREE.MeshBasicMaterial({color:0x2c313e, toneMapped:false}));
+  lap.position.set(0,-0.52,-0.40); lap.rotation.x=-1.32; g.add(lap);
   window.__panelFace=face;
-  window.__cockpitSurround=[lower,lap,trim];
+  window.__cockpitSurround=[lap];
   window.__intHide=[g];   // interieur cockpit : masque en vue externe
   aircraft.add(g);
 })();
