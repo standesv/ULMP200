@@ -438,7 +438,7 @@
         <p style="margin-top:6px"><small class="note"><b>Regarder dans le cockpit :</b> <b>maintenez le clic et glissez</b> la souris. <kbd>Espace</kbd> recentre. <b>Un clic simple</b> actionne une commande (interrupteurs, cle magnetos, DEMARREUR, volets, frein de parc, starter, parachute). <b>Decollage :</b> plein gaz (<kbd>Maj</kbd>), a 80 km/h tirer le manche. Sur mobile : glisser pour regarder, taper pour actionner.</small></p>
       </div>
 
-      <p style="margin-top:12px"><small class="note">Prototype d'entrainement. Ne remplace ni la formation reelle, ni le manuel de vol, ni les consignes du club. Donnees terrain (QFU, piste) a confirmer sur la carte VAC officielle. &nbsp;<b style="color:#6a86b5">Version 2026-12-28 q</b></small></p>
+      <p style="margin-top:12px"><small class="note">Prototype d'entrainement. Ne remplace ni la formation reelle, ni le manuel de vol, ni les consignes du club. Donnees terrain (QFU, piste) a confirmer sur la carte VAC officielle. &nbsp;<b style="color:#6a86b5">Version 2026-12-28 r</b></small></p>
       </div>
     </div>
   </div>
@@ -932,6 +932,26 @@ scene.add(aircraft);
     const bow=new THREE.Mesh(new THREE.TorusGeometry(0.34,0.03,8,24,Math.PI), shellMat);
     bow.position.set(0,0.46,0.30); bow.rotation.x=0.5; rear.add(bow);
     aircraft.add(rear); window.__cockpitRear=[rear];
+  }
+
+  // ===== capot moteur avec sa BOSSE centrale (repere de preaffichage), visible en vue cockpit =====
+  // Le sommet de la bosse est place a 9.33 deg sous l'axe depuis l'oeil (0,0.70,-0.30),
+  // donc "bosse sur l'horizon" == assiette DOIGT0 == 0 doigt : les preaffichages restent exacts.
+  {
+    const cowlMat=new THREE.MeshLambertMaterial({color:0xe9ebef});
+    const cowl=new THREE.Group();
+    // coque du capot : descend du bas du pare-brise vers le spinner
+    const body=new THREE.Mesh(new THREE.SphereGeometry(0.5,24,16,0,Math.PI*2,0,Math.PI*0.5), cowlMat);
+    body.scale.set(0.95,0.42,2.6); body.position.set(0,0.05,-1.7); cowl.add(body);
+    // joue laterale legere pour fermer les flancs du capot
+    const sideMat=new THREE.MeshLambertMaterial({color:0xdfe2e7});
+    // BOSSE centrale : sommet exact a (0, 0.511, -1.45) -> 9.33 deg sous l'axe
+    const hump=new THREE.Mesh(new THREE.SphereGeometry(0.19,22,16,0,Math.PI*2,0,Math.PI*0.6), sideMat);
+    hump.scale.set(1.05,1.0,1.95); hump.position.set(0,0.291,-1.45); cowl.add(hump);  // sommet cale sur l'horizon a 0 doigt
+    // leger liston sombre a la jonction capot/pare-brise (casquette)
+    const lip=new THREE.Mesh(new THREE.BoxGeometry(0.9,0.04,0.12), new THREE.MeshLambertMaterial({color:0x20242c}));
+    lip.position.set(0,0.30,-0.78); lip.rotation.x=-0.12; cowl.add(lip);
+    aircraft.add(cowl); window.__cowl=[cowl];
   }
 
   // ===== surfaces effilees (profil) : helper =====
@@ -2620,6 +2640,7 @@ function loop(now){
   if(window.__ckLabels) window.__ckLabels.forEach(m=>m.visible=cockpit && !isMobile);  // masquees sur mobile (commandes a l'ecran)
   if(window.__intHide) window.__intHide.forEach(m=>m.visible=cockpit);  // interieur (planche/console) masque en vue externe
   if(window.__cockpitRear) window.__cockpitRear.forEach(m=>m.visible=cockpit);  // structure arriere de cabine : visible seulement en cockpit
+  if(window.__cowl) window.__cowl.forEach(m=>m.visible=cockpit);  // capot + bosse : repere de preaffichage en vue cockpit
   if(window.__sideGlass) window.__sideGlass.forEach(m=>m.visible=cockpit);
   if(window.__acShadow){ const sh=window.__acShadow; const agl=Math.max(0,state.pos.y-AC.gearHeight);
     const f=new THREE.Vector3(0,0,-1).applyQuaternion(state.quat);
