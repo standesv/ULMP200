@@ -438,7 +438,7 @@
         <p style="margin-top:6px"><small class="note"><b>Regarder dans le cockpit :</b> <b>maintenez le clic et glissez</b> la souris. <kbd>Espace</kbd> recentre. <b>Un clic simple</b> actionne une commande (interrupteurs, cle magnetos, DEMARREUR, volets, frein de parc, starter, parachute). <b>Decollage :</b> plein gaz (<kbd>Maj</kbd>), a 80 km/h tirer le manche. Sur mobile : glisser pour regarder, taper pour actionner.</small></p>
       </div>
 
-      <p style="margin-top:12px"><small class="note">Prototype d'entrainement. Ne remplace ni la formation reelle, ni le manuel de vol, ni les consignes du club. Donnees terrain (QFU, piste) a confirmer sur la carte VAC officielle. &nbsp;<b style="color:#6a86b5">Version 2026-12-28 w</b></small></p>
+      <p style="margin-top:12px"><small class="note">Prototype d'entrainement. Ne remplace ni la formation reelle, ni le manuel de vol, ni les consignes du club. Donnees terrain (QFU, piste) a confirmer sur la carte VAC officielle. &nbsp;<b style="color:#6a86b5">Version 2026-12-28 x</b></small></p>
       </div>
     </div>
   </div>
@@ -932,226 +932,201 @@ const terrain = new THREE.Group(); scene.add(terrain);
 const aircraft = new THREE.Group();
 scene.add(aircraft);
 (function buildAircraft(){
-  const white=new THREE.MeshLambertMaterial({color:0xf3f4f6});
-  const blue=new THREE.MeshLambertMaterial({color:0x213c74});
-  const dark=new THREE.MeshLambertMaterial({color:0x1a1c20});
-  const metal=new THREE.MeshLambertMaterial({color:0xcbcfd6});
-  const glass=new THREE.MeshLambertMaterial({color:0x5b7384,transparent:true,opacity:0.46,side:THREE.DoubleSide,depthWrite:false});
+  // Cotes : plan 3 vues du manuel de vol P200 (FM2-R80, section 1.1). d = distance au nez (m), z = d-2.72, sol = y -0.89.
+  window.__extHide=[]; window.__intHide=[];
+  const Z0=-2.72, V2=(x,y)=>new THREE.Vector2(x,y);
+  const ext=m=>{ aircraft.add(m); window.__extHide.push(m); return m; };   // visible seulement de l'exterieur
 
-  // ===== fuselage lisse (revolution), nez vers -Z — profil effile facon Pioneer 200 =====
-  // nez long et fin -> maitre-couple vers le poste -> bulle -> cone arriere elance
-  const prof=[[0.03,2.62],[0.10,2.45],[0.19,2.15],[0.28,1.75],[0.37,1.25],[0.43,0.6],[0.45,-0.05],
-              [0.45,-0.7],[0.42,-1.25],[0.35,-1.8],[0.25,-2.25],[0.13,-2.6],[0.04,-2.78]];
-  const fus=new THREE.Mesh(new THREE.LatheGeometry(prof.map(p=>new THREE.Vector2(p[0],p[1])),32), white);
-  fus.rotation.x=-Math.PI/2; aircraft.add(fus);
-  window.__extHide=[fus];
+  // ----- reflets : petit environnement ciel/sol pour une vraie peinture brillante -----
+  const env=(()=>{ const c=document.createElement('canvas'); c.width=256;c.height=128; const x=c.getContext('2d');
+    const g=x.createLinearGradient(0,0,0,128);
+    g.addColorStop(0,'#5f93d8'); g.addColorStop(.40,'#bcd6f2'); g.addColorStop(.495,'#f4f8fc'); g.addColorStop(.505,'#8d9a72'); g.addColorStop(1,'#4b5540');
+    x.fillStyle=g; x.fillRect(0,0,256,128);
+    const s=x.createRadialGradient(70,30,1,70,30,20); s.addColorStop(0,'rgba(255,252,240,1)'); s.addColorStop(1,'rgba(255,252,240,0)'); x.fillStyle=s; x.fillRect(0,0,256,128);
+    const t=new THREE.CanvasTexture(c); t.mapping=THREE.EquirectangularReflectionMapping; t.colorSpace=THREE.SRGBColorSpace;
+    const p=new THREE.PMREMGenerator(renderer), r=p.fromEquirectangular(t).texture; p.dispose(); t.dispose(); return r; })();
+  const std=(color,rough,metal,extra)=>new THREE.MeshStandardMaterial(Object.assign({color,roughness:rough,metalness:metal||0,envMap:env,envMapIntensity:0.55,side:THREE.DoubleSide},extra||{}));
+  const paint=std(0xf4f5f3,0.22), rubber=std(0x17181a,0.9), steel=std(0xb9bec4,0.35,0.7), blk=std(0x1b1c1f,0.55),
+        gold=std(0xe0a21a,0.3), seatBlue=std(0x3f6390,0.95), dash=std(0x1d1e21,0.95);
 
-  // ===== verriere bulle teintee (teardrop) faconnee + TURTLEDECK (epine dorsale) =====
-  // bulle plus basse/longue, fondue dans une carene arriere qui descend vers la derive
-  const canopy=new THREE.Mesh(new THREE.SphereGeometry(0.45,28,20,0,Math.PI*2,0,Math.PI*0.56), glass);
-  canopy.scale.set(0.80,0.74,2.35); canopy.position.set(0,0.30,-0.28); aircraft.add(canopy);
-  window.__extHide.push(canopy);   // cacher la bulle teintee en vue cockpit (sinon demi-cercle sombre sur la planche)
-  // TURTLEDECK : carene dorsale (demi-dome allonge) derriere la bulle, qui descend vers la derive
-  {
-    const td=new THREE.Mesh(new THREE.SphereGeometry(0.44,28,16,0,Math.PI*2,0,Math.PI*0.5), white);
-    td.scale.set(0.80,0.62,1.95); td.position.set(0,0.05,1.45); td.rotation.x=-0.05; aircraft.add(td); window.__extHide.push(td);
-  }
-  // cadre de verriere (montants blancs) : pare-brise + arceau central + rail de base
-  const frameW=new THREE.MeshLambertMaterial({color:0xeef0f3});
-  const wsFrame=new THREE.Mesh(new THREE.TorusGeometry(0.40,0.022,8,24,Math.PI), frameW);
-  wsFrame.position.set(0,0.30,-0.70); wsFrame.rotation.z=Math.PI; wsFrame.rotation.x=-1.15; aircraft.add(wsFrame); window.__extHide.push(wsFrame);
-  const midBow=new THREE.Mesh(new THREE.TorusGeometry(0.37,0.018,8,24,Math.PI), frameW);
-  midBow.position.set(0,0.30,0.30); midBow.rotation.x=Math.PI/2; aircraft.add(midBow); window.__extHide.push(midBow);
-  [-1,1].forEach(sgn=>{ const rail=new THREE.Mesh(new THREE.BoxGeometry(0.03,0.04,1.9), frameW);
-    rail.position.set(sgn*0.33,0.14,-0.05); aircraft.add(rail); window.__extHide.push(rail); });
-  // interieur apercu de l'exterieur : 2 appuie-tete sombres (sinon bulle "vide")
-  const seatMat=new THREE.MeshLambertMaterial({color:0x2a2e35});
-  [-0.17,0.17].forEach(x=>{ const hr=new THREE.Mesh(new THREE.BoxGeometry(0.17,0.20,0.12), seatMat);
-    hr.position.set(x,0.16,0.14); aircraft.add(hr); window.__extHide.push(hr); });
-  const dashInt=new THREE.Mesh(new THREE.BoxGeometry(0.62,0.14,0.18), seatMat);
-  dashInt.position.set(0,0.12,-0.55); aircraft.add(dashInt); window.__extHide.push(dashInt);
+  // ----- maillages -----
+  function strip(rows,uvf,seamX){            // grille de points -> surface lissee
+    const nr=rows.length,nc=rows[0].length,p=[],uv=[],ix=[];
+    rows.forEach(r=>r.forEach(q=>{ p.push(q[0],q[1],q[2]); if(uvf){ const u=uvf(q); uv.push(u[0],u[1]); } }));
+    for(let i=0;i<nr-1;i++)for(let j=0;j<nc-1;j++){ const a=i*nc+j; ix.push(a,a+1,a+nc,a+1,a+nc+1,a+nc); }
+    const g=new THREE.BufferGeometry(); g.setAttribute('position',new THREE.Float32BufferAttribute(p,3));
+    if(uvf) g.setAttribute('uv',new THREE.Float32BufferAttribute(uv,2)); g.setIndex(ix); g.computeVertexNormals();
+    if(seamX){ const n=g.attributes.normal; for(let i=0;i<nr;i++) for(const j of [0,nc-1]){ const k=i*nc+j, y=n.getY(k),z=n.getZ(k),l=Math.hypot(y,z)||1; n.setXYZ(k,0,y/l,z/l); } }
+    return g; }
+  function fan(pts){ const c=[0,0,0]; pts.forEach(q=>{ for(let k=0;k<3;k++) c[k]+=q[k]/pts.length; }); return strip([pts,pts.map(()=>c)]); }
+  const mesh=(g,m)=>new THREE.Mesh(g,m);
 
-  // ===== structure arriere de cabine (visible seulement en vue cockpit) =====
-  // Bloque la vue vers l'arriere (comme dans le vrai avion) tout en laissant les cotes et le dessus degages.
-  {
-    const trimMat=new THREE.MeshLambertMaterial({color:0x6b7484, emissive:0x1a1e26});   // garnissage clair, un peu eclaire
-    const shellMat=new THREE.MeshLambertMaterial({color:0xd9dce3, emissive:0x111318});  // coque claire (turtledeck)
-    const rear=new THREE.Group();
-    // paroi arriere incurvee (demi-coque) qui ferme tout le fond de cabine derriere les sieges
-    const wall=new THREE.Mesh(new THREE.SphereGeometry(0.5,22,16,0,Math.PI*2,0,Math.PI*0.62), trimMat);
-    wall.scale.set(1.0,1.15,0.7); wall.position.set(0,0.12,0.5); rear.add(wall);  // demi-dome, ouverture vers l'avant
-    // appuie-tete bas et arrondis, a hauteur d'epaule
-    [-0.2,0.2].forEach(x=>{ const hr=new THREE.Mesh(new THREE.SphereGeometry(0.10,14,12), trimMat); hr.scale.set(1,1.2,0.85); hr.position.set(x,0.58,0.26); rear.add(hr); });
-    // turtledeck : coque qui monte derriere les tetes jusqu'a hauteur des yeux et ferme le dessus-arriere
-    const deck=new THREE.Mesh(new THREE.SphereGeometry(0.52,22,16,0,Math.PI*2,0,Math.PI*0.52), shellMat);
-    deck.scale.set(1.04,1.5,2.4); deck.position.set(0,0.06,0.72); rear.add(deck);
-    // arceau/cadre arriere de verriere qui ferme le haut derriere la tete (laisse le zenith degage)
-    const bow=new THREE.Mesh(new THREE.TorusGeometry(0.34,0.03,8,24,Math.PI), shellMat);
-    bow.position.set(0,0.46,0.30); bow.rotation.x=0.5; rear.add(bow);
-    aircraft.add(rear); window.__cockpitRear=[rear];
-  }
+  // ===== FUSELAGE : sections successives [d, haut, bas, demi-largeur] =====
+  const ST=[[.30,.385,.095,.145],[.33,.396,.03,.205],[.42,.405,-.045,.262],[.65,.417,-.11,.325],[.90,.427,-.18,.372],[1.18,.44,-.25,.42],[1.5,.466,-.30,.462],
+    [1.75,.565,-.325,.49],[2.0,.665,-.337,.512],[2.3,.742,-.34,.52],[2.55,.765,-.34,.52],[2.8,.742,-.338,.51],[2.98,.69,-.334,.495],[3.3,.618,-.31,.46],
+    [3.8,.512,-.24,.392],[4.3,.408,-.17,.285],[4.8,.328,-.095,.17],[5.2,.292,-.04,.092],[5.62,.27,.02,.04]];
+  function at(d){ let i=0; while(i<ST.length-2&&d>ST[i+1][0]) i++;         // Hermite monotone
+    const s=k=>k<0||k>=ST.length-1?null:k, a=ST[i],b=ST[i+1],h=b[0]-a[0],t=(d-a[0])/h,o=[d];
+    for(let k=1;k<4;k++){ const D=(b[k]-a[k])/h, D0=s(i-1)!==null?(a[k]-ST[i-1][k])/(a[0]-ST[i-1][0]):D, D1=s(i+1)!==null?(ST[i+2][k]-b[k])/(ST[i+2][0]-b[0]):D;
+      const m0=D0*D<=0?0:2*D0*D/(D0+D), m1=D1*D<=0?0:2*D1*D/(D1+D), t2=t*t,t3=t2*t;
+      o.push((2*t3-3*t2+1)*a[k]+(t3-2*t2+t)*h*m0+(-2*t3+3*t2)*b[k]+(t3-t2)*h*m1); }
+    return o; }
+  const lerp=(a,b,t)=>a+(b-a)*Math.max(0,Math.min(1,t));
+  function ring(d,sgn,n,k){ const [,T,B,W]=at(d), mid=B+(T-B)*(d<.42?.5:lerp(.5,.56,(d-.4)/.8)), out=[];
+    const nu=lerp(2,2.35,(d-.3)/.5), nl=d<3?lerp(2,3.4,(d-.3)/.8):lerp(3.4,2.4,(d-3)/2);
+    for(let j=0;j<=n;j++){ const a=Math.PI/2-Math.PI*j/n, c=Math.cos(a), s=Math.sin(a), e=s>=0?nu:nl;
+      const x=W*Math.pow(Math.max(0,c),2/e), y=s>=0?mid+(T-mid)*Math.pow(s,2/e):mid-(mid-B)*Math.pow(-s,2/e);
+      out.push([sgn*x*(k||1),mid+(y-mid)*(k||1),d+Z0]); } return out; }
+  const DS=[]; for(let d=.30;d<.5;d+=.02) DS.push(d); for(let d=.5;d<5.6;d+=.05) DS.push(d); DS.push(5.62);
+  // texture projetee de profil : livree, lignes de panneaux, immatriculation, decoupe de verriere
+  const TW=2048,TH=512,D0=.25,D1=5.67,Y0=-.42,Y1=.94, px=d=>(d-D0)/(D1-D0)*TW, py=y=>(Y1-y)/(Y1-Y0)*TH;
+  const glassPath=(x,g)=>{ const P=(d,y)=>[px(d),py(y)], G=g||0; x.beginPath();
+    x.moveTo(...P(1.47-G,.95)); x.lineTo(...P(1.52-G,.475)); x.bezierCurveTo(...P(1.62-G,.40-G),...P(1.80,.292-G),...P(2.10,.268-G));
+    x.lineTo(...P(2.76+G*.5,.268-G)); x.bezierCurveTo(...P(2.85+G,.27-G),...P(2.88+G,.33),...P(2.90+G,.45)); x.lineTo(...P(2.95+G,.95)); x.closePath(); };
+  function skin(right,glass){
+    const c=document.createElement('canvas'); c.width=TW;c.height=TH; const x=c.getContext('2d');
+    if(glass){ x.fillStyle='#fff'; glassPath(x); x.fill(); }
+    else {
+      x.fillStyle='#f6f7f5'; x.fillRect(0,0,TW,TH);
+      const g=x.createLinearGradient(0,py(-.05),0,py(-.34)); g.addColorStop(0,'rgba(60,70,85,0)'); g.addColorStop(1,'rgba(60,70,85,.28)'); x.fillStyle=g; x.fillRect(0,0,TW,TH);
+      const sw=(col,a,b)=>{ x.fillStyle=col; x.beginPath(); a.forEach((q,i)=>{ const f=q.map((v,k)=>k%2?py(v):px(v)); i? x.bezierCurveTo(...f):x.moveTo(...f); }); x.closePath(); x.fill(); };
+      // filets F-JYCU : jaune au-dessus, noir en dessous
+      sw('#e2a51c',[[.62,.245],[1.5,.235,2.2,.17,3.2,.15],[4.0,.135,4.7,.15,5.4,.175],[4.7,.128,4.0,.085,3.2,.095],[2.2,.115,1.5,.205,.62,.232]]);
+      sw('#1d1e22',[[1.02,.185],[1.7,.165,2.3,.085,3.2,.06],[4.0,.045,4.7,.09,5.4,.135],[4.7,.07,4.0,.012,3.2,.022],[2.3,.045,1.7,.14,1.02,.172]]);
+      // lignes de panneaux : capot moteur, trappe, rivets
+      x.strokeStyle='rgba(70,78,90,.75)'; x.lineWidth=2.2; x.beginPath(); x.moveTo(px(1.18),0); x.lineTo(px(1.18),TH); x.stroke();
+      x.lineWidth=1.6; x.beginPath(); x.moveTo(px(.36),py(.205)); x.lineTo(px(1.18),py(.13)); x.stroke();
+      x.fillStyle='rgba(70,78,90,.8)'; for(let i=0;i<9;i++){ x.beginPath(); x.arc(px(.45+i*.085),py(.222-i*.0078),2.1,0,7); x.fill(); x.beginPath(); x.arc(px(1.155),py(.42-i*.075),2.1,0,7); x.fill(); }
+      // joint noir du pare-brise + liseret de verriere
+      x.lineJoin='round'; x.strokeStyle='#cdd2d6'; x.lineWidth=17; glassPath(x,.018); x.stroke();
+      x.strokeStyle='#22242a'; x.lineWidth=5; glassPath(x,.004); x.stroke();
+      const txt=(s,d,y,font,col)=>{ x.save(); x.translate(px(d),py(y)); if(right) x.scale(-1,1); x.scale((TW/(D1-D0))/(TH/(Y1-Y0)),1); x.font=font; x.fillStyle=col; x.textAlign='center'; x.textBaseline='middle'; x.fillText(s,0,0); x.restore(); };
+      txt('F-JYCU',3.98,.262,'bold 74px Arial','#1d1e22');
+      txt('Pioneer',1.33,.355,'italic bold 22px Arial','#4b5058'); txt('200',1.33,.275,'italic bold 34px Arial','#e2a51c');
+      x.save(); x.globalCompositeOperation='destination-out'; glassPath(x); x.fill(); x.restore();
+    }
+    const t=new THREE.CanvasTexture(c); t.colorSpace=THREE.SRGBColorSpace; t.anisotropy=8; return t; }
+  const uvS=q=>[(q[2]-Z0-D0)/(D1-D0),(q[1]-Y0)/(Y1-Y0)];
+  [-1,1].forEach(s=>{
+    // cote droit (x>0) : le nez est a DROITE vu de l'exterieur -> textes retournes
+    ext(mesh(strip(DS.map(d=>ring(d,s,30)),uvS,true), std(0xffffff,0.2,0,{map:skin(s>0,false),alphaTest:.5})));
+    const gd=DS.filter(d=>d>1.35&&d<3.1), gl=mesh(strip(gd.map(d=>ring(d,s,30,.997)),uvS,true), std(0x86a9c4,.04,0,{map:skin(s>0,true),transparent:true,opacity:.30,alphaTest:.05,depthWrite:false,envMapIntensity:1.1}));
+    gl.renderOrder=5; ext(gl);
+  });
+  // face avant du capot, entrees d'air, echappement
+  ext(mesh(fan([...ring(.30,1,30),...ring(.30,-1,30).reverse()]),blk));
+  [-1,1].forEach(s=>{ const i=mesh(new THREE.SphereGeometry(.052,16,12),blk); i.scale.set(1,1,.5); i.position.set(s*.205,.165,.365+Z0); ext(i);
+    const n=mesh(new THREE.SphereGeometry(.05,14,8),blk); n.scale.set(.9,.12,1.5); n.position.set(s*.19,.398,.95+Z0); ext(n); });      // ouies NACA
+  { const o=mesh(new THREE.SphereGeometry(.09,18,12),blk); o.scale.set(1.25,.42,.5); o.position.set(0,-.02,.375+Z0); ext(o);
+    const e=mesh(new THREE.CylinderGeometry(.026,.026,.24,12),steel); e.rotation.x=1.15; e.position.set(.17,-.24,1.0+Z0); ext(e); }
+  // interieur vu a travers la verriere : plancher, casquette, planche, sieges, pilote
+  { const sill=[1.55,1.8,2.1,2.4,2.7,2.92].map(d=>{ const w=at(d)[3]*.96; return [[-w,.15,d+Z0],[0,.15,d+Z0],[w,.15,d+Z0]]; }); ext(mesh(strip(sill),blk));
+    const gs=[1.5,1.62,1.75,1.9].map(d=>{ const w=at(d)[3]*.93,r=[]; for(let i=0;i<=12;i++){ const t=i/6-1; r.push([w*t,.455-.12*t*t*t*t,d+Z0]); } return r; }); ext(mesh(strip(gs),dash));
+    const pn=mesh(new THREE.BoxGeometry(.90,.30,.02),dash); pn.position.set(0,.28,1.91+Z0); ext(pn);
+    [-.235,.235].forEach(x=>{ const b=mesh(new THREE.CapsuleGeometry(.17,.26,6,14),seatBlue); b.scale.set(1.05,1,.42); b.rotation.x=.28; b.position.set(x,.27,2.80+Z0); ext(b); });
+    const bulk=[]; for(let i=0;i<=20;i++){ const q=ring(2.93,1,20,.95)[i]; bulk.push(q); } const bl2=bulk.map(q=>[-q[0],q[1],q[2]]).reverse(); ext(mesh(fan([...bulk,...bl2]),seatBlue));
+    const skinM=std(0xc9977a,.7), cap=std(0x20242c,.6), shirt=std(0x2c3a52,.9);
+    const tor=mesh(new THREE.CapsuleGeometry(.135,.22,6,14),shirt); tor.scale.set(1.25,1,.8); tor.position.set(-.235,.28,2.62+Z0); ext(tor);
+    const hd=mesh(new THREE.SphereGeometry(.092,18,14),skinM); hd.scale.set(.9,1.15,1); hd.position.set(-.235,.575,2.56+Z0); ext(hd);
+    const hr=mesh(new THREE.SphereGeometry(.098,18,10,0,Math.PI*2,0,1.45),cap); hr.scale.set(.93,1.1,1.05); hr.position.set(-.235,.592,2.57+Z0); ext(hr);
+    [-1,1].forEach(s=>{ const e=mesh(new THREE.CylinderGeometry(.036,.036,.03,14),blk); e.rotation.z=Math.PI/2; e.position.set(-.235+s*.09,.57,2.57+Z0); ext(e); }); }
 
-  // ===== capot moteur avec sa BOSSE centrale (repere de preaffichage), visible en vue cockpit =====
-  // Le sommet de la bosse est place a 9.33 deg sous l'axe depuis l'oeil (0,0.70,-0.30),
-  // donc "bosse sur l'horizon" == assiette DOIGT0 == 0 doigt : les preaffichages restent exacts.
-  {
-    const cowlMat=new THREE.MeshLambertMaterial({color:0x2b2e35});   // capot anti-reflet MATE SOMBRE (comme un vrai avion), plus de "bloc blanc"
-    const cowl=new THREE.Group();
-    // coque du capot : descend du bas du pare-brise vers le spinner
-    const body=new THREE.Mesh(new THREE.SphereGeometry(0.5,24,16,0,Math.PI*2,0,Math.PI*0.5), cowlMat);
-    body.scale.set(0.95,0.42,2.6); body.position.set(0,0.05,-1.7); cowl.add(body);
-    // joue laterale legere pour fermer les flancs du capot
-    const sideMat=new THREE.MeshLambertMaterial({color:0x363a44});   // bosse un poil plus claire -> reste visible comme repere preaffichage
-    // BOSSE centrale : sommet exact a (0, 0.511, -1.45) -> 9.33 deg sous l'axe
-    const hump=new THREE.Mesh(new THREE.SphereGeometry(0.19,22,16,0,Math.PI*2,0,Math.PI*0.6), sideMat);
-    hump.scale.set(1.05,1.0,1.95); hump.position.set(0,0.291,-1.45); cowl.add(hump);  // sommet cale sur l'horizon a 0 doigt
-    // (plus de casquette/bourrelet devant la planche : il masquait le bas des instruments)
-    aircraft.add(cowl); window.__cowl=[cowl];
-  }
-
-  // ===== surfaces effilees (profil) : helper =====
-  const ctlMat=new THREE.MeshLambertMaterial({color:0xe7e9ee});
-  function taperSurf(rootC,tipC,span,sweep,thick,mat){
-    const sh=new THREE.Shape();
-    sh.moveTo(0,-rootC/2); sh.lineTo(0,rootC/2);               // emplanture (bord d'attaque +y)
-    sh.lineTo(span*0.86, sweep+tipC/2);                        // saumon bord d'attaque (fleche)
-    sh.quadraticCurveTo(span*1.02, sweep, span*0.86, sweep-tipC/2); // bout d'aile arrondi
-    sh.lineTo(0,-rootC/2);
-    const geo=new THREE.ExtrudeGeometry(sh,{depth:thick,bevelEnabled:true,bevelThickness:thick*0.45,bevelSize:thick*0.6,bevelSegments:2,steps:1});
-    geo.translate(0,0,-thick/2); geo.rotateX(-Math.PI/2);      // corde->Z (+y avant -> -z avant), epaisseur->Y
-    return new THREE.Mesh(geo,mat);
-  }
+  // ===== SURFACES PORTANTES (vrais profils) =====
+  const yt=(f,t)=>5*t*(.2969*Math.sqrt(f)-.126*f-.3516*f*f+.2843*f*f*f-.1036*f*f*f*f), camb=(f,m)=>m*4*f*(1-f);
+  // secs : {s:envergure, z:bord d'attaque, c:corde, t:epaisseur rel., y:decalage}; f0..f1 : portion de corde
+  function foil(secs,f0,f1,mat,vert,sgn,m,flatEnds){
+    const g=new THREE.Group(), N=18, F=[]; for(let i=0;i<=N;i++) F.push(f0+(f1-f0)*(f0===0?1-Math.cos(i/N*Math.PI/2):i/N));
+    const P=(q,f,u)=>{ const h=(q.y||0)+q.c*(camb(f,m||0)+u*yt(f,q.t)); return vert?[h,q.s,q.z+f*q.c]:[sgn*q.s,h,q.z+f*q.c]; };
+    if(f0===0) g.add(mesh(strip(secs.map(q=>[...F.slice().reverse().map(f=>P(q,f,1)),...F.slice(1).map(f=>P(q,f,-1))])),mat));
+    else { g.add(mesh(strip(secs.map(q=>F.map(f=>P(q,f,1)))),mat)); g.add(mesh(strip(secs.map(q=>F.map(f=>P(q,f,-1)))),mat)); g.add(mesh(strip(secs.map(q=>[P(q,f0,1),P(q,f0,-1)])),mat)); }
+    if(f1<1) g.add(mesh(strip(secs.map(q=>[P(q,f1,1),P(q,f1,-1)])),blk));
+    if(flatEnds) [secs[0],secs[secs.length-1]].forEach(q=>g.add(mesh(fan([...F.map(f=>P(q,f,1)),...F.slice().reverse().map(f=>P(q,f,-1))]),mat)));
+    return g; }
   const ctl={};
-  // ===== aile basse effilee + volet (interne) et aileron (externe) mobiles + diedre =====
-  function buildWing(sgn){
-    const g=new THREE.Group();
-    const w=taperSurf(1.6,0.62,3.6,-0.28,0.15,white); if(sgn<0) w.scale.x=-1; g.add(w);
-    const acc=new THREE.Mesh(new THREE.BoxGeometry(0.55,0.12,0.6), blue); acc.position.set(sgn*3.15,0.03,-0.1); g.add(acc);   // saumon bleu
-    const nav=new THREE.Mesh(new THREE.SphereGeometry(0.045,8,6), new THREE.MeshBasicMaterial({color:sgn<0?0xff3030:0x30ff40}));
-    nav.position.set(sgn*3.78,0.04,-0.28); g.add(nav);
-    // volet interne (charniere au bord de fuite)
-    const flap=new THREE.Group();
-    const fp=new THREE.Mesh(new THREE.BoxGeometry(1.25,0.045,0.33),ctlMat); fp.position.set(sgn*0.95,0,0.165); flap.add(fp);
-    flap.position.set(0,0,0.63); g.add(flap);
-    // aileron externe (charniere au bord de fuite)
-    const ail=new THREE.Group();
-    const ap=new THREE.Mesh(new THREE.BoxGeometry(1.15,0.04,0.25),ctlMat); ap.position.set(sgn*2.3,0,0.125); ail.add(ap);
-    ail.position.set(0,0.02,0.49); g.add(ail);
-    g.rotation.z=-sgn*0.06;                 // diedre
-    g.position.set(0,-0.17,0.2);
-    if(sgn<0){ctl.flapL=flap; ctl.ailL=ail;} else {ctl.flapR=flap; ctl.ailR=ail;}
-    aircraft.add(g);
-  }
-  buildWing(-1); buildWing(1);
-  // conge aile-fuselage
-  const fillet=new THREE.Mesh(new THREE.BoxGeometry(0.95,0.32,1.75), white); fillet.position.set(0,-0.08,0.2); aircraft.add(fillet);
+  const C=1.40, LE=1.65+Z0, HZ=LE+.75*C, TH0=.15, CAM=.02;
+  window.__wings=[];
+  [-1,1].forEach(s=>{
+    const w=new THREE.Group(), S=(x,k)=>({s:x,z:LE,c:C,t:TH0});
+    { const rt=foil([S(.30),S(.52)],0,1,paint,false,s,CAM); w.add(rt); window.__extHide.push(rt); }   // emplanture : dans le fuselage, masquee en cockpit
+    w.add(foil([S(.52),S(1.2),S(2.0),S(2.8),S(3.44)],0,.75,paint,false,s,CAM));
+    w.add(foil([S(3.44),S(3.52)],0,1,paint,false,s,CAM));
+    // saumon arrondi (0,25 m) avec liseres jaune/noir
+    const tip=[]; for(let i=0;i<=12;i++){ const a=i/12*Math.PI/2, k=Math.cos(a), sh=.30*(1-k)*C; tip.push({s:3.52+.25*Math.sin(a),z:LE+sh*.55,c:Math.max(.05,C-sh*1.9),t:TH0*Math.max(.10,k)*1.0,y:.035*(1-k)}); }
+    w.add(foil(tip.slice(0,5),0,1,paint,false,s,CAM)); w.add(foil(tip.slice(4,7),0,1,gold,false,s,CAM)); w.add(foil(tip.slice(6),0,1,blk,false,s,CAM));
+    const nav=mesh(new THREE.SphereGeometry(.032,12,10),new THREE.MeshBasicMaterial({color:s<0?0xff3030:0x30ff40})); nav.scale.set(.8,.8,1.6); nav.position.set(s*3.70,.03,LE+.24); w.add(nav);
+    // volet (interne) et aileron (externe, 1,50 m), articules a 75 % de corde
+    const mk=(a,b,key)=>{ const g=new THREE.Group(), yh=C*camb(.75,CAM); const f=foil([S(a),S((a+b)/2),S(b)],.757,1,paint,false,s,CAM,true); f.position.set(0,-yh,-HZ); g.add(f); g.position.set(0,yh,HZ); w.add(g); ctl[key+(s<0?'L':'R')]=g; };
+    mk(.55,1.925,'flap'); mk(1.94,3.435,'ail');
+    // marche-pied antiderapant pres de l'emplanture
+    [0,1,2,3].forEach(i=>{ const b=mesh(new THREE.BoxGeometry(.24,.004,.028),blk); b.position.set(s*.80,C*(camb(.5,CAM)+yt(.5,TH0))-.006-i*.0085,LE+.70+i*.055); b.rotation.x=.11; w.add(b); });
+    if(s<0){ const p1=mesh(new THREE.CylinderGeometry(.009,.012,.13,10),steel); p1.position.set(-2.3,-.125,LE+.32); w.add(p1); const p2=mesh(new THREE.CylinderGeometry(.008,.008,.28,10),steel); p2.rotation.x=Math.PI/2; p2.position.set(-2.3,-.185,LE+.22); w.add(p2); }   // pitot
+    w.rotation.z=s*.075; w.position.y=-.20; aircraft.add(w); window.__wings.push([w,s]);
+    // conge d'emplanture
+    const fl=[]; for(let i=0;i<=14;i++){ const f=i/14, r=[]; for(let j=0;j<=6;j++){ const t=j/6, x=lerp(.60,.485,t), top=-.20+.6*.075+C*(camb(f,CAM)+yt(f,TH0)); r.push([s*x, top-.004+(.13*Math.sin(Math.PI*Math.min(1,f*1.02+.0)))*t*t, LE+f*C]); } fl.push(r); } ext(mesh(strip(fl),paint));
+  });
 
-  // ===== empennage effile : stabilisateur + profondeur mobile, derive + direction mobile =====
-  const stab=taperSurf(0.62,0.34,1.28,-0.1,0.08,white); stab.position.set(0,0.10,2.42); aircraft.add(stab);
-  const stabL=taperSurf(0.62,0.34,1.28,-0.1,0.08,white); stabL.scale.x=-1; stabL.position.set(0,0.10,2.42); aircraft.add(stabL);
-  const elev=new THREE.Group();
-  const ep=new THREE.Mesh(new THREE.BoxGeometry(2.5,0.045,0.24),metal); ep.position.z=0.12; elev.add(ep);
-  elev.position.set(0,0.10,2.66); aircraft.add(elev); ctl.elev=elev;
-  // derive effilee (plan vertical) : construite comme surface puis dressee
-  const fin=taperSurf(0.95,0.5,1.0,-0.34,0.07,white); fin.rotation.z=Math.PI/2; fin.position.set(0,0.12,2.06); aircraft.add(fin);   // derive VERTICALE (envergure vers le haut)
-  const rud=new THREE.Group();
-  const rp=new THREE.Mesh(new THREE.BoxGeometry(0.05,0.8,0.26),metal); rp.position.z=0.13; rud.add(rp);
-  rud.position.set(0,0.52,2.68); aircraft.add(rud); ctl.rud=rud;
+  // stabilisateur rectangulaire 2,50 x 0,89, profondeur mobile
+  const SL=5.12+Z0, SC=.89, SY=.215, SH=.53, elev=new THREE.Group();
+  [-1,1].forEach(s=>{ const q=x=>({s:x,z:SL,c:SC,t:.085}); const a=foil([q(.02),q(.6),q(1.25)],0,SH,paint,false,s,0,true); a.position.y=SY; aircraft.add(a);
+    const e=foil([q(.13),q(.6),q(1.25)],SH+.012,1,paint,false,s,0,true); e.position.z=-(SL+SH*SC); elev.add(e);
+    const st=mesh(new THREE.BoxGeometry(.05,.012,.36),gold); st.position.set(s*1.2,.018,.17); st.rotation.x=.05; elev.add(st); });
+  elev.position.set(0,SY,SL+SH*SC); aircraft.add(elev); ctl.elev=elev;
+  // derive en fleche + direction, arete dorsale
+  const fin=[[.25,5.02],[.49,5.08],[.72,5.198],[.95,5.315],[1.10,5.392],[1.12,5.42]].map(([y,d])=>({s:y,z:d+Z0,c:5.64-d,t:.10*Math.min(1,.5/(5.64-d))}));
+  aircraft.add(foil(fin,0,1,paint,true,1,0,true));
+  const RZ=5.65, rs=[[.05,6.12],[.155,6.15],[.5,6.07],[.8,6.0],[1.0,5.945],[1.12,5.91]].map(([y,d])=>({s:y,z:RZ+Z0-.25*(d-RZ),c:1.25*(d-RZ),t:.115}));
+  const rud=new THREE.Group(), rA=foil(rs.slice(0,5),.2,1,paint,true,1,0,true), rB=foil([rs[4],{...rs[4],s:1.045,z:(rs[4].z+rs[5].z)/2,c:(rs[4].c+rs[5].c)/2}],.2,1,gold,true,1,0,true), rC=foil([{...rs[4],s:1.047,z:(rs[4].z+rs[5].z)/2,c:(rs[4].c+rs[5].c)/2},rs[5]],.2,1,blk,true,1,0,true);
+  [rA,rB,rC].forEach(m=>{ m.position.z=-(RZ+Z0); rud.add(m); }); rud.position.z=RZ+Z0; aircraft.add(rud); ctl.rud=rud;
+  { const r=[]; for(let i=0;i<=10;i++){ const t=i/10,d=4.41+t*.74, base=at(d)[1]-.02, top=lerp(.392,.53,t*t*.35+t*.65), w=.008+.022*t; r.push([[-w-.02,base,d+Z0],[-w*.6,(base+top)/2,d+Z0],[0,top,d+Z0],[w*.6,(base+top)/2,d+Z0],[w+.02,base,d+Z0]]); } ext(mesh(strip(r),paint)); }
   window.__ctl=ctl;
 
-  // ===== livree : filet bleu + "Pioneer 200" (decal lateral) =====
-  function liveryTex(flip){
-    const c=document.createElement('canvas'); c.width=1024; c.height=256; const x=c.getContext('2d');
-    x.clearRect(0,0,1024,256); if(flip){ x.translate(1024,0); x.scale(-1,1); }
-    // swoosh bleu montant vers l'arriere (droite du canvas = arriere)
-    x.fillStyle='#213c74';
-    x.beginPath(); x.moveTo(60,170); x.bezierCurveTo(420,185,680,120,1024,92);
-    x.lineTo(1024,120); x.bezierCurveTo(680,150,420,210,60,196); x.closePath(); x.fill();
-    x.strokeStyle='#3156a0'; x.lineWidth=5; x.beginPath(); x.moveTo(60,205); x.bezierCurveTo(420,222,680,158,1024,130); x.stroke();
-    x.fillStyle='#213c74'; x.font='italic bold 40px Arial'; x.textAlign='left';
-    x.fillText('Pioneer 200', 150, 120);
-    return new THREE.CanvasTexture(c);
-  }
-  [[1,-Math.PI/2,false],[-1,Math.PI/2,true]].forEach(([sgn,ry,flip])=>{
-    const dec=new THREE.Mesh(new THREE.PlaneGeometry(4.2,1.05), new THREE.MeshBasicMaterial({map:liveryTex(flip),transparent:true}));
-    dec.position.set(sgn*0.44,0.08,0.25); dec.rotation.y=ry; aircraft.add(dec); window.__extHide.push(dec);
-  });
-  // immatriculation F-JYCU (arriere fuselage)
-  function regTex(){ const c=document.createElement('canvas'); c.width=256;c.height=64; const g2=c.getContext('2d');
-    g2.clearRect(0,0,256,64); g2.fillStyle='#20242b'; g2.font='bold 44px Arial'; g2.textAlign='center'; g2.textBaseline='middle'; g2.fillText('F-JYCU',128,34);
-    return new THREE.CanvasTexture(c); }
-  const regMat=new THREE.MeshBasicMaterial({map:regTex(),transparent:true});
-  [-1,1].forEach(s=>{ const r=new THREE.Mesh(new THREE.PlaneGeometry(1.3,0.33), regMat);
-    r.position.set(s*0.34,0.30,1.65); r.rotation.y=s*Math.PI/2; aircraft.add(r); window.__extHide.push(r); });
+  // ===== TRAIN TRICYCLE : jambes inclinees, pneus et jantes =====
+  function rod(a,b,r,m,r2){ const A=new THREE.Vector3(...a),B=new THREE.Vector3(...b),l=A.distanceTo(B), o=mesh(new THREE.CylinderGeometry(r2||r,r,l,14),m||steel);
+    o.position.copy(A).add(B).multiplyScalar(.5); o.quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0),B.sub(A).normalize()); return ext(o); }
+  function wheel(x,z,R){ const y=-.885+R, p=[]; for(let i=0;i<=16;i++){ const a=i/16*Math.PI*2; p.push(V2(R-.05+.05*Math.cos(a),.052*Math.sin(a))); }
+    const t=mesh(new THREE.LatheGeometry(p,30),rubber); t.rotation.z=Math.PI/2; t.position.set(x,y,z); ext(t);
+    const h=mesh(new THREE.CylinderGeometry(R-.085,R-.085,.07,24),paint); h.rotation.z=Math.PI/2; h.position.copy(t.position); ext(h);
+    const n=mesh(new THREE.CylinderGeometry(.026,.026,.10,12),steel); n.rotation.z=Math.PI/2; n.position.copy(t.position); ext(n); return y; }
+  { const zm=2.125+Z0, zn=.775+Z0;
+    [-1,1].forEach(s=>{ const y=wheel(s*.85,zm,.17); rod([s*.30,-.29,zm-.05],[s*.775,y,zm],.026,paint,.036); rod([s*.75,y,zm],[s*.86,y,zm],.016); rod([s*.34,-.30,zm+.14],[s*.70,y+.05,zm+.02],.010); });
+    const y=wheel(0,zn,.155); rod([0,-.12,zn+.10],[0,y+.24,zn+.03],.030,paint); rod([0,y+.25,zn+.03],[0,y+.17,zn+.01],.036,blk);
+    [-1,1].forEach(s=>rod([s*.066,y,zn],[s*.066,y+.17,zn+.01],.013,paint)); const f=mesh(new THREE.BoxGeometry(.15,.03,.05),paint); f.position.set(0,y+.175,zn+.01); ext(f); }
 
-  // ===== train tricycle carene (spats) =====
-  function gear(x,y,z,legLen){
-    const leg=new THREE.Mesh(new THREE.BoxGeometry(0.07,legLen,0.14), metal); leg.position.set(x*0.92,y+legLen/2,z); aircraft.add(leg);
-    const tire=new THREE.Mesh(new THREE.CylinderGeometry(0.19,0.19,0.1,16), dark); tire.rotation.z=Math.PI/2; tire.position.set(x,y,z); aircraft.add(tire);
-    const spat=new THREE.Mesh(new THREE.SphereGeometry(0.26,16,12), white); spat.scale.set(0.62,0.95,1.9); spat.position.set(x,y+0.07,z-0.03); aircraft.add(spat);
-  }
-  gear(-1.15,-0.68,0.45,0.5); gear(1.15,-0.68,0.45,0.5); gear(0,-0.70,-1.75,0.55);
+  // ===== HELICE TRIPALE (diametre 1,60 m) + cone =====
+  const AX=.24, sp=[]; for(let i=0;i<=16;i++){ const t=i/16; sp.push(V2(.145*Math.pow(Math.sin(t*Math.PI/2),.78),.30*(1-t))); }
+  const spin=mesh(new THREE.LatheGeometry(sp,32),paint); spin.rotation.x=-Math.PI/2; spin.position.set(0,AX,.30+Z0); ext(spin);
+  const prop=new THREE.Group(), yel=std(0xe8b21e,.5);
+  for(let b=0;b<3;b++){ const bl=new THREE.Group(), secs=[.10,.2,.32,.45,.58,.70,.735,.80].map(r=>{ const c=.055+.075*Math.sin(Math.min(1,r/.5)*Math.PI/2)-(r>.5?(r-.5)*.16:0); return {r,c:r>.79?c*.55:c,a:Math.atan2(.155,r),t:lerp(.24,.09,r/.6)}; });
+    const mk=(ss,m)=>bl.add(mesh(strip(ss.map(q=>{ const o=[]; for(let j=0;j<=16;j++){ const u=j/16*Math.PI*2, X=.5*q.c*Math.cos(u), Y=.5*q.c*q.t*Math.sin(u); o.push([X*Math.cos(q.a)-Y*Math.sin(q.a),q.r,X*Math.sin(q.a)+Y*Math.cos(q.a)]); } return o; })),m));
+    mk(secs.slice(0,7),blk); mk(secs.slice(6),yel); bl.rotation.z=b*Math.PI*2/3; prop.add(bl); }
+  prop.position.set(0,AX,.24+Z0); aircraft.add(prop);
+  const dc=document.createElement('canvas'); dc.width=dc.height=256; { const x=dc.getContext('2d'), g=x.createRadialGradient(128,128,20,128,128,127); g.addColorStop(0,'rgba(40,42,48,.9)'); g.addColorStop(.85,'rgba(60,62,70,.55)'); g.addColorStop(.90,'rgba(235,185,40,.8)'); g.addColorStop(.97,'rgba(235,185,40,.6)'); g.addColorStop(1,'rgba(235,185,40,0)'); x.fillStyle=g; x.fillRect(0,0,256,256); }
+  const propDisc=mesh(new THREE.CircleGeometry(.81,48),new THREE.MeshBasicMaterial({map:new THREE.CanvasTexture(dc),transparent:true,opacity:0,side:THREE.DoubleSide,depthWrite:false}));
+  propDisc.position.set(0,AX,.235+Z0); aircraft.add(propDisc); window.__prop=prop; window.__propDisc=propDisc;
+  // antenne, pitot, feu a eclats
+  { const a=mesh(new THREE.BoxGeometry(.008,.20,.05),blk); a.rotation.x=.35; a.position.set(0,.60,3.75+Z0); ext(a);
+    const b=mesh(new THREE.SphereGeometry(.03,12,8),new THREE.MeshBasicMaterial({color:0xff4a3a})); b.position.set(0,1.135,5.55+Z0); ext(b); }
 
-  // ===== cone + helice =====
-  const spinnerMat=new THREE.MeshLambertMaterial({color:0x223a6e});   // spinner bleu (livree)
-  const spinner=new THREE.Mesh(new THREE.ConeGeometry(0.17,0.66,20), spinnerMat); spinner.rotation.x=-Math.PI/2; spinner.position.z=-2.84; aircraft.add(spinner);
-  const spinBase=new THREE.Mesh(new THREE.CylinderGeometry(0.17,0.145,0.16,20), spinnerMat); spinBase.rotation.x=Math.PI/2; spinBase.position.z=-2.52; aircraft.add(spinBase);
-  const prop=new THREE.Group();
-  [0,1].forEach(i=>{ const bl=new THREE.Mesh(new THREE.BoxGeometry(0.09,1.72,0.04), dark); bl.rotation.z=i*Math.PI; prop.add(bl); });
-  prop.position.z=-2.58; aircraft.add(prop);
-  const propDisc=new THREE.Mesh(new THREE.CircleGeometry(0.82,24), new THREE.MeshBasicMaterial({color:0xc2c8d0,transparent:true,opacity:0.0,side:THREE.DoubleSide}));
-  propDisc.position.z=-2.62; aircraft.add(propDisc);
-  window.__prop=prop; window.__propDisc=propDisc;
-
-  // ===== details realistes (exterieur) : ecopes, echappements, pitot, antenne =====
-  const darkM=new THREE.MeshLambertMaterial({color:0x202329});
-  const exhM=new THREE.MeshLambertMaterial({color:0x4b4a46});
-  // ecopes de refroidissement (2 entrees d'air rondes sur l'avant du capot)
-  [-0.2,0.2].forEach(x=>{ const inl=new THREE.Mesh(new THREE.CylinderGeometry(0.075,0.09,0.14,14), darkM);
-    inl.rotation.x=Math.PI/2; inl.position.set(x,-0.14,-2.34); aircraft.add(inl); window.__extHide.push(inl); });
-  // echappements (2 tubes courts sous le capot, sortie vers l'arriere)
-  [-1,1].forEach(sgn=>{ const ex=new THREE.Mesh(new THREE.CylinderGeometry(0.045,0.05,0.5,10), exhM);
-    ex.rotation.x=Math.PI/2.4; ex.position.set(sgn*0.22,-0.30,-1.95); aircraft.add(ex); window.__extHide.push(ex); });
-  // tube de Pitot sous l'aile gauche
-  const pitotL=new THREE.Mesh(new THREE.CylinderGeometry(0.014,0.014,0.26,8), darkM);
-  pitotL.rotation.x=Math.PI/2; pitotL.position.set(-2.0,-0.30,-0.35); aircraft.add(pitotL); window.__extHide.push(pitotL);
-  const pitotArm=new THREE.Mesh(new THREE.CylinderGeometry(0.012,0.012,0.14,8), darkM);
-  pitotArm.position.set(-2.0,-0.23,-0.28); aircraft.add(pitotArm); window.__extHide.push(pitotArm);
-  // antenne VHF (lame) sur le dos derriere la verriere
-  const ant=new THREE.Mesh(new THREE.BoxGeometry(0.02,0.18,0.09), darkM);
-  ant.position.set(0,0.52,0.95); aircraft.add(ant); window.__extHide.push(ant);
-  // feu anticollision (beacon) rouge sur la derive
-  const beacon=new THREE.Mesh(new THREE.SphereGeometry(0.035,8,6), new THREE.MeshBasicMaterial({color:0xff3b3b}));
-  beacon.position.set(0,1.05,2.3); aircraft.add(beacon); window.__extHide.push(beacon);
-
-  // ===== structure verriere (reperes en vue cockpit) =====
-  const frameM=new THREE.MeshLambertMaterial({color:0x20242c});
-  const tube=(x1,y1,z1,x2,y2,z2,rad)=>{ const a=new THREE.Vector3(x1,y1,z1),b=new THREE.Vector3(x2,y2,z2);
-    const len=a.distanceTo(b); const m=new THREE.Mesh(new THREE.CylinderGeometry(rad||0.02,rad||0.02,len,8),frameM);
-    m.position.copy(a).add(b).multiplyScalar(0.5); m.quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0), b.clone().sub(a).normalize()); aircraft.add(m);
-    window.__ckFrame=window.__ckFrame||[]; window.__ckFrame.push(m); };
-  // montants pare-brise : partent plus haut (ne mordent pas la planche)
-  tube(-0.46,0.62,-0.86, -0.40,0.86,-0.42, 0.018);
-  tube( 0.46,0.62,-0.86,  0.40,0.86,-0.42, 0.018);
-  tube(-0.40,0.86,-0.42, 0.40,0.86,-0.42, 0.02);   // arceau
-  // bulle sans cadre : on masque les montants en vue cockpit (ils restent sur les vues exterieures)
-  window.__ckFrame.forEach(m=>window.__extHide.push(m));
-  // verriere laterale teintee (haut des cotes, degage devant et au niveau planche)
-  const glassM=new THREE.MeshLambertMaterial({color:0x9fb4c6,transparent:true,opacity:0.14,side:THREE.DoubleSide,depthWrite:false});
-  [-1,1].forEach(s=>{
-    const gl=new THREE.Mesh(new THREE.PlaneGeometry(0.8,0.42), glassM);
-    gl.position.set(s*0.5,0.56,-0.1); gl.rotation.y=s*Math.PI/2*0.92; gl.rotation.z=s*0.1;
-    aircraft.add(gl); window.__sideGlass=window.__sideGlass||[]; window.__sideGlass.push(gl);
-  });
+  // ===================================================================
+  //  VUE COCKPIT : capot blanc avec sa bosse, ENTIEREMENT devant la planche
+  // ===================================================================
+  { const cowl=new THREE.Group(), white=new THREE.MeshLambertMaterial({color:0xe4e7ea,side:THREE.DoubleSide});
+    // [z, haut, demi-largeur] : commence a z=-1.36, la planche est a z=-0.93 : plus rien n'entre dans la cabine
+    const rows=[[-1.36,.40,.62],[-1.6,.395,.57],[-1.9,.375,.49],[-2.15,.345,.40],[-2.35,.29,.30],[-2.45,.20,.18]].map(([z,t,w])=>{ const r=[]; for(let j=0;j<=24;j++){ const a=Math.PI*j/24; r.push([w*Math.cos(a),-.05+(t+.05)*Math.pow(Math.sin(a),.75),z]); } return r; });
+    cowl.add(mesh(strip(rows),white));
+    // BOSSE centrale : sommet a 9,33 deg sous l'axe depuis l'oeil (0,0.70,-0.30) = 0 doigt. NE PAS DEPLACER.
+    const hump=mesh(new THREE.SphereGeometry(0.19,28,18,0,Math.PI*2,0,Math.PI*0.6),white); hump.scale.set(1.05,1.0,1.95); hump.position.set(0,0.291,-1.45); cowl.add(hump);
+    aircraft.add(cowl); window.__cowl=[cowl]; }
 })();
 
 // ombre portee de l'avion (tache douce au sol, suit l'appareil)
 (function shadow(){
-  const c=document.createElement('canvas'); c.width=c.height=128; const x=c.getContext('2d');
-  const g=x.createRadialGradient(64,64,4,64,64,62); g.addColorStop(0,'rgba(0,0,0,.5)'); g.addColorStop(1,'rgba(0,0,0,0)');
-  x.fillStyle=g; x.fillRect(0,0,128,128);
+  const c=document.createElement('canvas'); c.width=c.height=256; const x=c.getContext('2d'), k=256/9, P=(X,Z)=>[128+X*k,128+Z*k];
+  x.filter='blur(3px)'; x.fillStyle='rgba(0,0,0,.95)';
+  const R=(X,Z,w,h)=>x.fillRect(...P(X-w/2,Z),w*k,h*k);
+  R(0,-1.07,7.4,1.4); R(0,2.4,2.5,.89); R(0,-2.5,.7,1.2); x.beginPath(); x.moveTo(...P(-.45,-1.6)); x.lineTo(...P(.45,-1.6)); x.lineTo(...P(.5,.3)); x.lineTo(...P(.06,3.3)); x.lineTo(...P(-.06,3.3)); x.lineTo(...P(-.5,.3)); x.fill();
   const t=new THREE.CanvasTexture(c);
-  const sh=new THREE.Mesh(new THREE.PlaneGeometry(9,7), new THREE.MeshBasicMaterial({map:t,transparent:true,depthWrite:false}));
+  const sh=new THREE.Mesh(new THREE.PlaneGeometry(9,9), new THREE.MeshBasicMaterial({map:t,transparent:true,depthWrite:false}));
   sh.rotation.x=-Math.PI/2; sh.position.y=0.12; scene.add(sh); window.__acShadow=sh;
 })();
 
@@ -1437,13 +1412,13 @@ function updateCamera(dt){
     camera.up.set(0,1,0).applyQuaternion(q);
     camera.lookAt(look);
   } else if(viewMode===1){ // chase
-    const off=new THREE.Vector3(0,2.2,9).applyQuaternion(q).add(aircraft.position);
+    const off=new THREE.Vector3(0,1.9,6.6).applyQuaternion(q).add(aircraft.position);
     camera.position.lerp(off, 1-Math.pow(0.001,dt));
     camera.up.set(0,1,0);
     camera.lookAt(aircraft.position);
   } else { // orbite fixe
     const t=performance.now()*0.0002;
-    camera.position.set(aircraft.position.x+Math.cos(t)*16, aircraft.position.y+5, aircraft.position.z+Math.sin(t)*16);
+    camera.position.set(aircraft.position.x+Math.cos(t)*7.5, aircraft.position.y+2.2, aircraft.position.z+Math.sin(t)*7.5);
     camera.up.set(0,1,0); camera.lookAt(aircraft.position);
   }
   if(state.shake>0){ const s=state.shake; camera.position.x+=(Math.random()-0.5)*s; camera.position.y+=(Math.random()-0.5)*s*0.7; camera.position.z+=(Math.random()-0.5)*s; }
@@ -1753,93 +1728,66 @@ let panelTex=new THREE.CanvasTexture(panelCan); panelTex.anisotropy=8;
   const face=new THREE.Mesh(new THREE.PlaneGeometry(1.30,0.528),
     new THREE.MeshBasicMaterial({map:panelTex,side:THREE.DoubleSide,toneMapped:false}));
   face.position.set(0,0.27,-0.93); face.rotation.x=-0.33; g.add(face);
-  // (plus d'apron/bourrelet gris DEVANT la planche : ils masquaient le bas des instruments)
-  // plancher de cockpit : surface claire et constante BIEN SOUS la planche (evite tout fond
-  // sombre residuel en vue plongeante). Placee bas et en retrait : ne recouvre aucun instrument.
-  const lap=new THREE.Mesh(new THREE.BoxGeometry(1.7,1.4,0.05), new THREE.MeshBasicMaterial({color:0x2c313e, toneMapped:false}));
-  lap.position.set(0,-0.52,-0.40); lap.rotation.x=-1.32; g.add(lap);
   window.__panelFace=face;
-  window.__cockpitSurround=[lap];
-  window.__intHide=[g];   // interieur cockpit : masque en vue externe
+  window.__intHide.push(g);   // interieur cockpit : masque en vue externe
   aircraft.add(g);
 })();
 // ---- Console centrale et commandes (Lot cockpit) ----
 (function buildConsole(){
-  const grey=new THREE.MeshLambertMaterial({color:0x2d3038});
-  const dark=new THREE.MeshLambertMaterial({color:0x15171b});
-  const black=new THREE.MeshLambertMaterial({color:0x111214});
-  const orange=new THREE.MeshLambertMaterial({color:0xff7a00});
-  const red=new THREE.MeshLambertMaterial({color:0xcc2320});
-  const g=new THREE.Group();
-  // plancher + flancs SOMBRES (interieur cockpit realiste ; plus de masse pale)
-  const floorM=new THREE.MeshLambertMaterial({color:0x1d2026});
-  const floor=new THREE.Mesh(new THREE.BoxGeometry(1.1,0.04,1.1), floorM); floor.position.set(0,-0.34,-0.35); g.add(floor);
-  [-1,1].forEach(s=>{ const wall=new THREE.Mesh(new THREE.BoxGeometry(0.06,0.4,1.1), new THREE.MeshLambertMaterial({color:0x191b21}));
-    wall.position.set(s*0.55,-0.14,-0.35); g.add(wall); });
-  // deux sieges baquets facon P200
-  [-0.27,0.27].forEach(px=>{ const seat=new THREE.Mesh(new THREE.BoxGeometry(0.34,0.08,0.34), new THREE.MeshLambertMaterial({color:0x23262b}));
-    seat.position.set(px,-0.28,0.02); g.add(seat);
-    const back=new THREE.Mesh(new THREE.BoxGeometry(0.34,0.4,0.08), new THREE.MeshLambertMaterial({color:0x26292f}));
-    back.position.set(px,-0.08,0.2); back.rotation.x=-0.18; g.add(back); });
-  // tunnel console central
-  const tun=new THREE.Mesh(new THREE.BoxGeometry(0.26,0.13,0.78), new THREE.MeshLambertMaterial({color:0x202329})); tun.position.set(0,-0.11,-0.5); g.add(tun);
-  const tunTop=new THREE.Mesh(new THREE.BoxGeometry(0.24,0.02,0.76), new THREE.MeshLambertMaterial({color:0x202329})); tunTop.position.set(0,-0.04,-0.5); g.add(tunTop);
-  // manette des gaz (gauche)
-  const thrG=new THREE.Group(); thrG.position.set(-0.1,-0.035,-0.76);
-  const thrRod=new THREE.Mesh(new THREE.CylinderGeometry(0.012,0.012,0.18), black); thrRod.position.y=0.09; thrG.add(thrRod);
-  const thrK=new THREE.Mesh(new THREE.SphereGeometry(0.03), black); thrK.position.y=0.18; thrG.add(thrK);
-  g.add(thrG); window.__thrG=thrG;
-  // levier de volets (centre) UP/DWN
-  const flapG=new THREE.Group(); flapG.position.set(0.02,-0.035,-0.56);
-  const flapRod=new THREE.Mesh(new THREE.CylinderGeometry(0.01,0.01,0.16), black); flapRod.position.y=0.08; flapG.add(flapRod);
-  const flapK=new THREE.Mesh(new THREE.SphereGeometry(0.026), new THREE.MeshLambertMaterial({color:0x33363c})); flapK.position.y=0.16; flapG.add(flapK);
-  g.add(flapG); window.__flapG=flapG;
-  // starter / choke
-  const choke=new THREE.Mesh(new THREE.CylinderGeometry(0.02,0.02,0.06), black); choke.rotation.x=Math.PI/2; choke.position.set(0.11,-0.02,-0.74); g.add(choke); window.__chokeMesh=choke;
-  // poignee parachute JUNKERS (orange, en T)
-  const para=new THREE.Group(); para.position.set(0.02,0.0,-0.62);
-  const paraStem=new THREE.Mesh(new THREE.CylinderGeometry(0.012,0.012,0.09), orange); paraStem.position.y=0.045; para.add(paraStem);
-  const paraBar=new THREE.Mesh(new THREE.CylinderGeometry(0.014,0.014,0.1), orange); paraBar.rotation.z=Math.PI/2; paraBar.position.y=0.09; para.add(paraBar);
-  g.add(para); window.__paraMesh=para;
-  // frein de parc (rouge, avant bas)
-  const parkG=new THREE.Group(); parkG.position.set(-0.02,-0.2,-0.36);
-  const parkRod=new THREE.Mesh(new THREE.CylinderGeometry(0.011,0.011,0.11), black); parkRod.position.y=0.055; parkG.add(parkRod);
-  const parkK=new THREE.Mesh(new THREE.BoxGeometry(0.055,0.035,0.035), red); parkK.position.y=0.11; parkG.add(parkK);
-  g.add(parkG); window.__parkG=parkG;
-  // deux manches (dual control)
-  function stick(px){ const sg=new THREE.Group(); sg.position.set(px,-0.3,-0.1);
-    const rod=new THREE.Mesh(new THREE.CylinderGeometry(0.018,0.022,0.44), new THREE.MeshLambertMaterial({color:0x1d1f24})); rod.position.y=0.22; sg.add(rod);
-    const grip=new THREE.Mesh(new THREE.CylinderGeometry(0.032,0.032,0.13), new THREE.MeshLambertMaterial({color:0x2e3036})); grip.position.y=0.45; sg.add(grip);
-    const btn=new THREE.Mesh(new THREE.CylinderGeometry(0.013,0.013,0.02), red); btn.position.set(0,0.52,0.028); btn.rotation.x=0.4; sg.add(btn);
-    g.add(sg); return sg; }
-  window.__stickL=stick(-0.27); window.__stickR=stick(0.27);
-  // bascule de trim (compensateur) cliquable : deux pads haut/bas
-  const trimG=new THREE.Group(); trimG.position.set(-0.19,-0.03,-0.66);
-  const trBase=new THREE.Mesh(new THREE.BoxGeometry(0.05,0.03,0.09), new THREE.MeshLambertMaterial({color:0x1a1c22})); trimG.add(trBase);
-  const trUp=new THREE.Mesh(new THREE.BoxGeometry(0.044,0.02,0.03), new THREE.MeshLambertMaterial({color:0x3b6ea8})); trUp.position.set(0,0.02,-0.03); trimG.add(trUp);
-  const trDn=new THREE.Mesh(new THREE.BoxGeometry(0.044,0.02,0.03), new THREE.MeshLambertMaterial({color:0x8a4a2a})); trDn.position.set(0,0.02,0.03); trimG.add(trDn);
+  // Cabine F-JYCU d'apres photos : garnissage bleu, moquette sombre, console centrale etroite SOUS la planche
+  const L=(c,e)=>new THREE.MeshLambertMaterial({color:c,emissive:e||0,side:THREE.DoubleSide});
+  const black=L(0x1c1d20,0x070708), orange=L(0xff7a00,0x331800), red=L(0xcc2320,0x2a0605), chrome=L(0xc4c9cf,0x222428);
+  const carpet=L(0x6a6c72,0x1c1d20), blue=L(0x8fb0d2,0x24303e), blueD=L(0x7093b8,0x1c2834), grey=L(0x8a8e95,0x202226), white=L(0xe2e6ea,0x1a1c1e);
+  const g=new THREE.Group(), add=(geo,m,x,y,z,rx,ry,rz)=>{ const o=new THREE.Mesh(geo,m); o.position.set(x,y,z); o.rotation.set(rx||0,ry||0,rz||0); g.add(o); return o; };
+  const box=(w,h,d)=>new THREE.BoxGeometry(w,h,d);
+  function poly(pts,x,m){ const s=new THREE.Shape(); pts.forEach((p,i)=>i?s.lineTo(-p[0],p[1]):s.moveTo(-p[0],p[1])); const o=new THREE.Mesh(new THREE.ShapeGeometry(s),m); o.rotation.y=Math.PI/2; o.position.x=x; g.add(o); return o; }
+  // cloison pare-feu, plancher, flancs garnis (haut des flancs = rebord de verriere, bas pour bien voir dehors)
+  add(box(1.36,.92,.02),carpet,0,-.02,-1.34); add(box(1.36,.02,1.9),carpet,0,-.46,-.42);
+  const SILL=[[-1.35,.44],[-1.0,.46],[-.7,.36],[-.35,.29],[.1,.27],[.5,.30]];
+  [-1,1].forEach(s=>{ poly([[-1.35,-.46],...SILL,[.5,-.46]],s*.68,blue);
+    for(let k=1;k<5;k++) add(box(.012,.006,1.3),blueD,s*.674,-.40+k*.13,.0-.15);                      // surpiqures du garnissage
+    for(let i=1;i<SILL.length-1;i++){ const a=new THREE.Vector3(s*.68,SILL[i][1],SILL[i][0]), b=new THREE.Vector3(s*.68,SILL[i+1][1],SILL[i+1][0]);
+      const o=new THREE.Mesh(new THREE.CylinderGeometry(.018,.018,a.distanceTo(b)+.01,10),white); o.position.copy(a).add(b).multiplyScalar(.5); o.quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0),b.sub(a).normalize()); g.add(o); } });
+  // casquette noire mate derriere la planche + arceau avant de verriere
+  { const rows=[[-1.02,.516],[-1.18,.482],[-1.345,.445]], p=[],ix=[]; rows.forEach(([z,y])=>{ for(let i=0;i<=16;i++){ const t=i/8-1; p.push(.69*t,y-.045*Math.pow(Math.abs(t),5),z); } });
+    for(let r=0;r<2;r++)for(let i=0;i<16;i++){ const a=r*17+i; ix.push(a,a+1,a+17,a+1,a+18,a+17); }
+    const ge=new THREE.BufferGeometry(); ge.setAttribute('position',new THREE.Float32BufferAttribute(p,3)); ge.setIndex(ix); ge.computeVertexNormals(); g.add(new THREE.Mesh(ge,L(0x2b2c31,0x0a0a0c)));
+    add(new THREE.CylinderGeometry(.006,.006,1.30,10),black,0,.519,-1.018,0,0,Math.PI/2); }
+  // sieges
+  const pad=(w,h,d,m,x,y,z,rx)=>{ const o=add(new THREE.CapsuleGeometry(d/2,h-d,8,18),m,x,y,z,rx); o.scale.x=w/d; return o; };
+  [-1,1].forEach(s=>{ const x=s*.37;
+    pad(.44,.58,.15,blue,x,-.28,.02,Math.PI/2+.14); add(box(.42,.02,.11),carpet,x,-.235,-.30,.12);
+    pad(.43,.66,.13,blue,x,.05,.34,-.20); pad(.22,.17,.09,blueD,x,.47,.43,-.20);
+    for(let k=0;k<4;k++) add(box(.36,.006,.012),blueD,x,-.08+k*.10,.258+k*.022,-.20);
+    [-.075,.075].forEach(d=>add(box(.042,.46,.012),black,x+d,.06,.262,-.20)); });
+  // cloison arriere + arceau
+  { const s=new THREE.Shape(); s.moveTo(-.68,-.46); s.lineTo(-.68,.30); s.bezierCurveTo(-.66,.75,-.35,.92,0,.92); s.bezierCurveTo(.35,.92,.66,.75,.68,.30); s.lineTo(.68,-.46); s.closePath();
+    add(new THREE.ShapeGeometry(s,20),L(0xd5dbe1,0x24282c),0,0,.52); }
+  // console centrale etroite : pied qui descend de la planche puis bras horizontal entre les sieges
+  add(box(.22,.30,.05),grey,0,-.12,-.86,-.25); add(box(.20,.07,.62),grey,0,-.215,-.54,.04); add(box(.20,.17,.55),grey,0,-.36,-.05);
+  const Y=-.175;
+  const thrG=new THREE.Group(); thrG.position.set(-.045,Y,-.74);
+  { const r=new THREE.Mesh(new THREE.CylinderGeometry(.007,.007,.14,10),chrome); r.position.y=.07; thrG.add(r); const k=new THREE.Mesh(new THREE.CylinderGeometry(.028,.024,.035,18),black); k.position.y=.15; thrG.add(k); } g.add(thrG); window.__thrG=thrG;
+  const flapG=new THREE.Group(); flapG.position.set(.045,Y,-.56);
+  { const r=new THREE.Mesh(new THREE.CylinderGeometry(.006,.006,.07,8),chrome); r.position.y=.035; flapG.add(r); const k=new THREE.Mesh(new THREE.SphereGeometry(.014,12,10),black); k.position.y=.07; flapG.add(k); } g.add(flapG); window.__flapG=flapG;
+  window.__chokeMesh=add(new THREE.CylinderGeometry(.016,.016,.05,14),black,.05,Y+.02,-.76,1.2);
+  const para=new THREE.Group(); para.position.set(.05,Y,-.66);
+  { const r=new THREE.Mesh(new THREE.CylinderGeometry(.009,.009,.06,10),orange); r.position.y=.03; para.add(r); const b=new THREE.Mesh(new THREE.CapsuleGeometry(.011,.075,4,10),orange); b.rotation.z=Math.PI/2; b.position.y=.065; para.add(b); } g.add(para); window.__paraMesh=para;
+  const parkG=new THREE.Group(); parkG.position.set(0,-.27,-.18);
+  { const r=new THREE.Mesh(new THREE.CylinderGeometry(.007,.007,.05,8),chrome); r.position.y=.025; parkG.add(r); const k=new THREE.Mesh(box(.045,.022,.022),red); k.position.y=.055; parkG.add(k); } g.add(parkG); window.__parkG=parkG;
+  // manches a poignee mousse, bouton rouge
+  function stick(px){ const sg=new THREE.Group(); sg.position.set(px,-.44,-.52);
+    const r=new THREE.Mesh(new THREE.CylinderGeometry(.013,.015,.24,12),black); r.position.y=.12; sg.add(r);
+    const k=new THREE.Mesh(new THREE.CapsuleGeometry(.024,.10,6,14),L(0x3c3e43,0x0c0c0e)); k.position.y=.29; sg.add(k);
+    const b=new THREE.Mesh(new THREE.CylinderGeometry(.009,.009,.014,10),red); b.position.set(0,.37,0); sg.add(b); g.add(sg); return sg; }
+  window.__stickL=stick(-.37); window.__stickR=stick(.37);
+  // palonniers
+  [-.47,-.27,.27,.47].forEach(x=>{ const o=add(new THREE.CylinderGeometry(.011,.011,.13,10),white,x,-.30,-1.16,0,0,Math.PI/2); });
+  const trimG=new THREE.Group(); trimG.position.set(-.05,Y,-.54);
+  const trUp=new THREE.Mesh(box(.034,.014,.026),L(0x3b6ea8)); trUp.position.set(0,.008,-.02); trimG.add(trUp);
+  const trDn=new THREE.Mesh(box(.034,.014,.026),L(0x8a4a2a)); trDn.position.set(0,.008,.02); trimG.add(trDn);
   g.add(trimG); window.__trimUp=trUp; window.__trimDn=trDn;
-
-  // ---- etiquettes devant les manettes ----
-  function makeLabel(txt,col){
-    const c=document.createElement('canvas'); c.width=256; c.height=72; const x=c.getContext('2d');
-    x.fillStyle='rgba(8,12,20,.8)'; const w=x.measureText?0:0;
-    x.font='bold 40px sans-serif'; x.textAlign='center'; x.textBaseline='middle';
-    const tw=x.measureText(txt).width+34;
-    x.fillStyle='rgba(8,12,22,.82)'; const rx=(256-tw)/2; x.beginPath();
-    x.roundRect(rx,10,tw,52,10); x.fill();
-    x.strokeStyle='rgba(150,180,230,.5)'; x.lineWidth=2; x.stroke();
-    x.fillStyle=col||'#e8f0ff'; x.fillText(txt,128,38);
-    const t=new THREE.CanvasTexture(c);
-    const sp=new THREE.Sprite(new THREE.SpriteMaterial({map:t,transparent:true,depthTest:false,depthWrite:false,toneMapped:false}));
-    sp.scale.set(0.108,0.030,1); sp.renderOrder=20; return sp;
-  }
-  // (etiquettes flottantes GAZ/STARTER/TRIM/PARACHUTE/VOLETS supprimees : elles encombraient
-  //  la vue et faisaient doublon avec les boutons a l'ecran)
-  window.__intHide=window.__intHide||[]; window.__intHide.push(g);   // console/sieges : masques en vue externe
-  g.position.y=-0.14;   // console abaissee : ne recouvre plus le bas des instruments
-  aircraft.add(g);
-  // commandes cliquables (clic souris)
+  window.__intHide.push(g); aircraft.add(g);
   registerClick(window.__flapG,'flap'); registerClick(window.__parkG,'park');
   registerClick(window.__chokeMesh,'choke'); registerClick(window.__paraMesh,'para');
   registerClick(window.__thrG,'throttleUp');
@@ -2693,7 +2641,7 @@ function loop(now){
   aircraft.quaternion.copy(state.quat);
   // helice
   if(window.__prop){ window.__prop.rotation.z=state.propSpin;
-    const fast=state.rpm>1500; window.__propDisc.material.opacity=fast?0.10:0.0; window.__prop.visible=!fast; }
+    const fast=state.rpm>1500; window.__propDisc.material.opacity=fast?(viewMode===0?0.10:0.30):0.0; window.__prop.visible=!fast; }
   // --- gouvernes mobiles (ailerons opposes au roulis, volets, profondeur, direction) ---
   if(window.__ctl){ const C=window.__ctl, fd=(state.flaps/2)*0.55;
     const ease=(o,k,t)=>{ if(o) o.rotation[k]+=(t-o.rotation[k])*0.3; };
@@ -2716,6 +2664,7 @@ function loop(now){
   updateCamera(dt);
   // planche de bord 3D (vue cockpit) ou bandeau 2D (autres vues)
   const cockpit = viewMode===0;
+  if(window.__wings) window.__wings.forEach(([w,k])=>{ w.position.x=cockpit?k*0.19:0; });   // cabine interieure un peu plus large que la cote
   if(window.__extHide) window.__extHide.forEach(m=>m.visible=!cockpit);
   if(window.__ckLabels) window.__ckLabels.forEach(m=>m.visible=cockpit && !isMobile);  // masquees sur mobile (commandes a l'ecran)
   if(window.__intHide) window.__intHide.forEach(m=>m.visible=cockpit);  // interieur (planche/console) masque en vue externe
