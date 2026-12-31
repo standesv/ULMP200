@@ -22,6 +22,9 @@ python3 -m http.server 8000
 - **Décor** : bocage breton, villages (Redon, Bains-sur-Oust, Rennes), la Vilaine, aérodrome (hangars, club-house, manche à air).
 - **Palonniers** avec mode **Auto** (virages coordonnés) ou **Manuel** (vent de travers et virages demandent le palonnier).
 - Checklists automatiques, scénarios de pannes, débriefing d'atterrissage, son moteur / hélice / vent.
+- **Tour de piste** selon la carte VAC : circuit ULM (800 ft QNH) ou avion (1200 ft QNH), débriefing noté (niveau Élève ou Confirmé), historique des vols.
+- **Exercices** : finales en série, vent de travers progressif, encadrement moteur réduit, remise de gaz, décrochage, panne moteur en campagne, navigations au départ de Redon.
+- **Collisions** avec les arbres, les bâtiments et l'eau, **radio** d'auto-information (119.930), vent, rafales et turbulences réglables.
 
 ## Commandes
 
