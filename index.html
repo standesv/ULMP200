@@ -2339,7 +2339,7 @@ function analyse(td){
   // --- limitations du vol ---
   const lim=[]; if(REC.vfe>2) lim.push({k:'warn',c:'vfe',p:5,t:'Volets sortis au-dessus de 110 km/h pendant '+R(REC.vfe)+' s.'}); if(REC.vne>.5) lim.push({k:'bad',c:'vne',p:15,t:'Plus de 225 km/h pendant '+R(REC.vne)+' s.'}); if(REC.stall>.6) lim.push({k:'bad',c:'decr',p:10,t:'Avertisseur de décrochage pendant '+R(REC.stall)+' s.'});
   P.forEach(o=>{ o.score=Math.max(0,Math.round(o.score)); });
-  let tot=P.reduce((q,o)=>q+o.score*PH_W[o.id],0)/P.reduce((q,o)=>q+PH_W[o.id],0)-lim.reduce((q,l)=>q+l.p,0); if(!td.rwy&&!pan) tot=Math.min(tot,40); if(!pan&&P.some(q=>q.notes.some(z=>z.c==='stab'||(z.k==='bad'&&/^(vba|vci|dur|court|decr)$/.test(z.c||''))))) tot=Math.min(tot,75);   // securite : jamais une bonne note tot=Math.max(0,Math.round(tot));
+  let tot=P.reduce((q,o)=>q+o.score*PH_W[o.id],0)/P.reduce((q,o)=>q+PH_W[o.id],0)-lim.reduce((q,l)=>q+l.p,0); if(!td.rwy&&!pan) tot=Math.min(tot,40); if(!pan&&P.some(q=>q.notes.some(z=>z.c==='stab'||(z.k==='bad'&&/^(vba|vci|dur|court|decr)$/.test(z.c||''))))) tot=Math.min(tot,75); /* securite : jamais une bonne note */  tot=Math.max(0,Math.round(tot));
   // trace allege pour l'historique : x, z, hauteur, vitesse, phase, qualite (0 ok, 1 ecart, 2 gros ecart)
   const phOf=i=>{ let r=-1; P.forEach((o,k)=>{ if(o.i1>o.i0&&i>=o.i0&&i<=o.i1) r=k; }); return r; }, lv=(e,a,b)=>e<=a?0:e<=b?1:2;
   const Q=(p,k)=>{ const id=k<0?'':P[k].id; if(id==='ci') return p.a<60?0:lv(Math.abs(p.v-(p.fl?100:110)),14,26); if(id==='cn') return lv(Math.abs(p.v-130),16,28); if(id==='dw') return lv(Math.abs(p.a-1000),100,200); if(id==='ba') return lv(Math.abs(p.v-100),14,24);
